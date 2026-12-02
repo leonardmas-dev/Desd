@@ -1,6 +1,6 @@
 {
   "executionPlatform": "Camunda Cloud",
-  "executionPlatformVersion": "8.10.0",
+  "executionPlatformVersion": "8.9.0",
   "exporter": {
     "name": "Camunda Web Modeler",
     "version": "1921008"
@@ -200,6 +200,18 @@
       }
     },
     {
+      "id": "Field_HygieneConfirmation",
+      "key": "hygieneConfirmed",
+      "label": "I confirm the applicable food hygiene requirements have been followed",
+      "description": "Producer declaration",
+      "type": "checkbox",
+      "defaultValue": false,
+      "layout": {
+        "row": "Row_HygieneConfirmation",
+        "columns": null
+      }
+    },
+    {
       "text": "# Is this product organic certified?",
       "type": "text",
       "layout": {
@@ -209,14 +221,15 @@
       "id": "Field_1iymcq1"
     },
     {
-      "label": "Yes",
+      "label": "Organic certification claimed",
       "type": "checkbox",
       "layout": {
         "row": "Row_099ed2b",
         "columns": null
       },
       "id": "Field_19yvip4",
-      "key": "organicClaimed"
+      "key": "organicClaimed",
+      "defaultValue": false
     },
     {
       "label": "Certification Number",

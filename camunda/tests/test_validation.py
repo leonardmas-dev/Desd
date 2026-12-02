@@ -110,7 +110,9 @@ class WorkerTests(unittest.TestCase):
         for claim in (None, "true", "false", 0, 1):
             with self.subTest(claim=claim):
                 values = {**self.values, "organicClaimed": claim}
-                self.assertFalse(validate_product(values)["validationPassed"])
+                checked = validate_product(values)
+                self.assertFalse(checked["validationPassed"])
+                self.assertIsNone(checked["organicClaimed"])
 
     def test_zero_fractional_negative_or_boolean_initial_quantity_rejected(self):
         for quantity in (0, -1, 1.5, True, "10"):
@@ -232,7 +234,9 @@ class WorkerTests(unittest.TestCase):
             "message", "brfn.inventory.product-listed", values["productId"],
             {"productId": values["productId"], "submissionId": values["submissionId"],
              "stockQuantity": values["stockQuantity"], "availableStart": values["seasonalStartDate"],
-             "availableEnd": values["seasonalEndDate"]}, "inventory-listed-123"))
+             "availableEnd": values["seasonalEndDate"], "productName": values["productName"],
+             "producerId": None, "seasonalStartDate": values["seasonalStartDate"],
+             "seasonalEndDate": values["seasonalEndDate"]}, "inventory-listed-123"))
         self.assertEqual(self.client.events[1][1:3], ("brfn.product.published", "test-submission-001"))
 
     def test_unpublished_product_sends_no_handoff_or_confirmation(self):

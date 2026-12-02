@@ -40,6 +40,7 @@
       </bpmn:lane>
       <bpmn:lane id="Lane_MarketplaceAdmin" name="Marketplace Admin">
         <bpmn:flowNodeRef>Task_InvestigateInventoryError</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_NotifyInventoryUpdateFailure</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>End_InventoryErrorHandled</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>Gateway_MergeInventoryErrors</bpmn:flowNodeRef>
       </bpmn:lane>
@@ -66,10 +67,10 @@
       <bpmn:outgoing>F_OrderToDeduction</bpmn:outgoing>
       <bpmn:messageEventDefinition id="MessageDef_CustomerOrderReceived" messageRef="Msg_CustomerOrder" />
     </bpmn:startEvent>
-    <bpmn:endEvent id="End_SeasonalProductArchived" name="Archived Seasonal Product">
+    <bpmn:endEvent id="End_SeasonalProductArchived" name="Product unavailable out of season">
       <bpmn:incoming>F_OutsideSeason</bpmn:incoming>
     </bpmn:endEvent>
-    <bpmn:exclusiveGateway id="Gateway_SeasonalCheck" name="Product in Season?">
+    <bpmn:exclusiveGateway id="Gateway_SeasonalCheck" name="Product in Season?" default="F_OutsideSeason">
       <bpmn:incoming>F_CheckSeasonalAvailability</bpmn:incoming>
       <bpmn:outgoing>F_WithinSeason</bpmn:outgoing>
       <bpmn:outgoing>F_OutsideSeason</bpmn:outgoing>
@@ -89,13 +90,24 @@
     <bpmn:userTask id="Task_InvestigateInventoryError" name="Investigate Inventory Error">
       <bpmn:extensionElements>
         <zeebe:userTask />
-        <zeebe:formDefinition formId="InvestigateInventoryError" />
+        <zeebe:formDefinition formId="InvestigateInventoryError" bindingType="deployment" />
+        <zeebe:ioMapping>
+          <zeebe:output source="= resolution" target="resolution" />
+          <zeebe:output source="= adminNotes" target="adminNotes" />
+        </zeebe:ioMapping>
       </bpmn:extensionElements>
       <bpmn:incoming>F_InvestigateInventoryError</bpmn:incoming>
       <bpmn:outgoing>F_InventoryErrorHandled</bpmn:outgoing>
     </bpmn:userTask>
-    <bpmn:endEvent id="End_InventoryErrorHandled" name="Error Resolved or Escalated">
+    <bpmn:sendTask id="Task_NotifyInventoryUpdateFailure" name="Notify Producer of Failed Stock Change">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="notify-inventory-update-failure" retries="3" />
+      </bpmn:extensionElements>
       <bpmn:incoming>F_InventoryErrorHandled</bpmn:incoming>
+      <bpmn:outgoing>F_InventoryFailureNotified</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:endEvent id="End_InventoryErrorHandled" name="Error Reviewed and Producer Notified">
+      <bpmn:incoming>F_InventoryFailureNotified</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:serviceTask id="Task_CheckRestockDetails" name="Check Restock Details">
       <bpmn:extensionElements>
@@ -140,11 +152,9 @@
     <bpmn:sequenceFlow id="F_UnpublishedToNotification" sourceRef="Task_UnpublishOutOfStockProduct" targetRef="Task_NotifyProducerZeroStock" />
     <bpmn:sequenceFlow id="F_ZeroStockNotificationComplete" sourceRef="Task_NotifyProducerZeroStock" targetRef="End_ProductOutOfStock" />
     <bpmn:sequenceFlow id="F_OrderToDeduction" sourceRef="Start_CustomerOrderReceived" targetRef="Task_DeductInventory" />
-    <bpmn:sequenceFlow id="F_OutsideSeason" name="No" sourceRef="Gateway_SeasonalCheck" targetRef="End_SeasonalProductArchived">
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=inSeason = False</bpmn:conditionExpression>
-    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="F_OutsideSeason" name="No" sourceRef="Gateway_SeasonalCheck" targetRef="End_SeasonalProductArchived" />
     <bpmn:sequenceFlow id="F_WithinSeason" name="Yes" sourceRef="Gateway_SeasonalCheck" targetRef="Task_RepublishProduct">
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=today() &gt;= date(seasonalStartDate) and today() &lt;= date(seasonalEndDate)</bpmn:conditionExpression>
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=inSeason = true</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="F_RepublishedToConfirmation" sourceRef="Task_RepublishProduct" targetRef="Task_ConfirmStockUpdate" />
     <bpmn:sequenceFlow id="F_CheckSeasonalAvailability" sourceRef="Task_UpdateStockRecord" targetRef="Gateway_SeasonalCheck" />
@@ -154,7 +164,8 @@
     <bpmn:sequenceFlow id="F_CheckRestockValidity" sourceRef="Task_CheckRestockDetails" targetRef="Gateway_RestockDetailsValid" />
     <bpmn:sequenceFlow id="F_InvalidRestock" name="No" sourceRef="Gateway_RestockDetailsValid" targetRef="Task_RequestCorrectedDetails" />
     <bpmn:sequenceFlow id="F_InvestigateInventoryError" sourceRef="Gateway_MergeInventoryErrors" targetRef="Task_InvestigateInventoryError" />
-    <bpmn:sequenceFlow id="F_InventoryErrorHandled" sourceRef="Task_InvestigateInventoryError" targetRef="End_InventoryErrorHandled" />
+    <bpmn:sequenceFlow id="F_InventoryErrorHandled" sourceRef="Task_InvestigateInventoryError" targetRef="Task_NotifyInventoryUpdateFailure" />
+    <bpmn:sequenceFlow id="F_InventoryFailureNotified" sourceRef="Task_NotifyInventoryUpdateFailure" targetRef="End_InventoryErrorHandled" />
     <bpmn:sequenceFlow id="F_DeductionError" sourceRef="Boundary_StockDeductionFailed" targetRef="Gateway_MergeInventoryErrors" />
     <bpmn:sequenceFlow id="F_RecordUpdateError" sourceRef="Boundary_StockRecordUpdateFailed" targetRef="Gateway_MergeInventoryErrors" />
     <bpmn:sequenceFlow id="F_RestockToValidation" sourceRef="Start_RestockRequested" targetRef="Task_CheckRestockDetails" />
@@ -172,9 +183,10 @@
     <bpmn:sequenceFlow id="Flow_0w63ek7" sourceRef="Activity_0s14gu1" targetRef="Task_InitialiseInventoryRecord" />
     <bpmn:businessRuleTask id="Activity_0s14gu1" name="Check Product Availability">
       <bpmn:extensionElements>
-        <zeebe:calledDecision decisionId="product_availability" resultVariable="availability" />
+        <zeebe:calledDecision decisionId="product_availability" resultVariable="availability" bindingType="deployment" />
         <zeebe:ioMapping>
-          <zeebe:input source="==today() &#62;= date(availableStart) and today() &#60;= date(availableEnd)" target="inSeason" />
+          <zeebe:input source="=stockQuantity" target="quantity" />
+          <zeebe:input source="=today() &#62;= date(availableStart) and today() &#60;= date(availableEnd)" target="inSeason" />
         </zeebe:ioMapping>
       </bpmn:extensionElements>
       <bpmn:incoming>F_InitialiseListedProduct</bpmn:incoming>
@@ -355,10 +367,13 @@
         <dc:Bounds x="630" y="810" width="100" height="80" />
         <bpmndi:BPMNLabel />
       </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_InventoryFailureNotice" bpmnElement="Task_NotifyInventoryUpdateFailure">
+        <dc:Bounds x="800" y="810" width="130" height="80" />
+      </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Event_1v33t7e_di" bpmnElement="End_InventoryErrorHandled">
-        <dc:Bounds x="832" y="832" width="36" height="36" />
+        <dc:Bounds x="1012" y="832" width="36" height="36" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="807" y="875" width="87" height="27" />
+          <dc:Bounds x="975" y="875" width="110" height="27" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Activity_1hl38sw_di" bpmnElement="Task_CheckRestockDetails">
@@ -516,7 +531,11 @@
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_0mn8wbw_di" bpmnElement="F_InventoryErrorHandled">
         <di:waypoint x="730" y="850" />
-        <di:waypoint x="832" y="850" />
+        <di:waypoint x="800" y="850" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_InventoryFailureNotified" bpmnElement="F_InventoryFailureNotified">
+        <di:waypoint x="930" y="850" />
+        <di:waypoint x="1012" y="850" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_179ys2h_di" bpmnElement="F_DeductionError">
         <di:waypoint x="410" y="588" />
