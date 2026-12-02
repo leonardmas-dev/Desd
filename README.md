@@ -7,6 +7,8 @@ Case Study: Bristol Regional Food Network — Digital Marketplace
 Selected Use Case: Use Case 1 — Producer Product Listing and Inventory Management
 Submission Deadline: 10th December 2026, 14:00 (via GitHub repository)
 
+[Sprint 3 setup](camunda/README.md#sprint-3-integrated-deployment) · [Case 1 and lecture review](docs/sprint-3-case1-review.md) · [Task 2 integration contract](docs/task-2-integration.md)
+
 👥 Team Members & Sprint Roles
 Name	Sprint 1 (Strategic & Setup)	Sprint 2 (Operational & Initial Automation)	Sprint 3 (Integration & Demo)
 Ahmed	Scrum Master	Developer	Developer

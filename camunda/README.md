@@ -1,10 +1,84 @@
 # Validation integration and demonstration
 
 This folder supplies the validation forms, job workers, simulated certification
-service and local demonstration catalogue. The workers use Python's standard
-library and follow the job-worker design in Week 8 Tutorial, Part 5.
+service and local demonstration catalogue.
 
-## Sprint 2 connected demo
+## Sprint 3 integrated deployment
+
+This setup uses Camunda Run 8.9.28 and Python 3.13 with the same resource versions
+that were tested for Cards 40, 43, 46 and 47. It runs the current Inventory and
+Validation workers together. The [Case 1 review](../docs/sprint-3-case1-review.md)
+and [Task 2 integration contract](../docs/task-2-integration.md) explain the design.
+
+Start a local Camunda engine and export its REST URL and Zeebe address. Adjust the
+ports to your local engine. Run the following from the repository root.
+
+```sh
+mkdir -p camunda/runtime
+python3.13 -m venv camunda/runtime/sprint3-venv
+source camunda/runtime/sprint3-venv/bin/activate
+python -m pip install -r camunda/requirements.txt
+export CAMUNDA_REST_URL=http://127.0.0.1:8080
+export ZEEBE_ADDRESS=127.0.0.1:26500
+export CERTIFICATION_URL=http://127.0.0.1:8090/verify
+export CATALOGUE_DB="$PWD/camunda/runtime/sprint3-catalogue.sqlite3"
+
+curl --fail-with-body "$CAMUNDA_REST_URL/v2/deployments" \
+  -F 'resources=@models/validation.bpmn' \
+  -F 'resources=@models/certification-verification.bpmn' \
+  -F 'resources=@models/inventory.bpmn' \
+  -F 'resources=@models/Product availability.dmn' \
+  -F 'resources=@camunda/forms/SubmitProductDetails.form' \
+  -F 'resources=@camunda/forms/CorrectProductDetails.form' \
+  -F 'resources=@camunda/forms/ManualCertificationReview.form' \
+  -F 'resources=@Forms 2/InvestigateInventoryError.form'
+```
+
+Deploy the forms and the one selected DMN with the BPMN resources in the same
+deployment so deployment bindings resolve. The alternative DMN under `dmn/` defines
+the same decision ID. Use a separate catalogue for each fresh test engine.
+
+Run these three commands in separate terminals with the same environment and
+virtual environment from above. Enable scenario overrides only on an isolated
+local registry for synthetic tests.
+
+```sh
+python camunda/service-workers/mock_certification.py --allow-scenarios
+python camunda/service-workers/validation_zeebe_worker.py
+python workers/inventory_worker.py
+```
+
+Open Tasklist and start **Producer submission and corrections** from Processes.
+Assign **Submit product details** to yourself. For a valid organic synthetic listing
+use `BRFN-VALID-001`. For a correction demonstration, use an unknown certificate
+number and replace it in **Correct product details**. Watch the resulting Marketplace
+and Inventory executions in Operate. A non-organic submission needs valid product
+data and skips the certificate call.
+
+Run the connected validation, stock and exception checks on the local engine.
+This test creates synthetic products and briefly injects a SQLite write failure
+scoped to one test product.
+
+```sh
+python -m unittest discover -s camunda/tests
+python camunda/tests/sprint3_e2e.py --engine "$CAMUNDA_REST_URL" \
+  --db "$CATALOGUE_DB" --output camunda/runtime/sprint3-results.json
+```
+
+Pass `--ui-review` to leave the certification review open in Tasklist. The runner
+prints that task's link. Leaving **Approve Retry** unchecked submits the review for
+producer correction. Checking it requests a fresh verification attempt. Stock
+tests use the Inventory message interface. The scripted incident fixture is
+isolated to the test engine and visible in Operate.
+
+See [verified results and screenshots](tests/evidence/sprint3/) for the local run.
+For the class environment use an authorised connection, align the deployed resource
+versions and reviewer groups, and supply a catalogue shared by the Validation and
+Inventory workers.
+
+## Sprint 2 connected demo (historical)
+
+The following sections describe the Sprint 2 resource set and rehearsal.
 
 Run `./camunda/demo/start-local.sh` from the repository root. It expects Camunda Run
 8.9.28 and Java 21 in the local workshop installation, or at the locations set in

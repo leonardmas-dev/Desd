@@ -1,0 +1,80 @@
+{
+  "gatewayVersion": "8.9.28",
+  "checks": [
+    {
+      "step": "Valid organic certificate and published listing",
+      "processInstanceKey": "2251799813687875",
+      "productId": "S3-0d155f8e-certified",
+      "certificationResult": "valid",
+      "published": true
+    },
+    {
+      "step": "Publication started Inventory and evaluated the DMN",
+      "processInstanceKey": "2251799813688013",
+      "productId": "S3-0d155f8e-certified",
+      "availability": "available"
+    },
+    {
+      "step": "Invalid submission, matching correction and revalidation",
+      "processInstanceKey": "2251799813688061",
+      "productId": "S3-0d155f8e-correction",
+      "validationVisits": 2
+    },
+    {
+      "step": "Purchase event leaves stock available",
+      "processInstanceKey": "2251799813688217",
+      "productId": "S3-0d155f8e-certified",
+      "stockQuantity": 7,
+      "available": true
+    },
+    {
+      "step": "Zero stock hides listing and publishes producer notice",
+      "processInstanceKey": "2251799813688240",
+      "productId": "S3-0d155f8e-certified",
+      "stockQuantity": 0,
+      "available": false
+    },
+    {
+      "step": "In-season replenishment restores availability",
+      "processInstanceKey": "2251799813688277",
+      "productId": "S3-0d155f8e-certified",
+      "stockQuantity": 5,
+      "available": true
+    },
+    {
+      "step": "Out-of-season replenishment stays unavailable",
+      "processInstanceKey": "2251799813688330",
+      "productId": "S3-0d155f8e-certified",
+      "stockQuantity": 7,
+      "available": false
+    },
+    {
+      "step": "Correction expiration rejects unpublished listing",
+      "processInstanceKey": "2251799813688368",
+      "productId": "S3-0d155f8e-expired",
+      "published": false
+    },
+    {
+      "step": "Database rollback, Inventory investigation and producer notice",
+      "processInstanceKey": "2251799813688460",
+      "productId": "S3-0d155f8e-certified",
+      "stockQuantity": 7,
+      "available": false,
+      "taskKey": "2251799813688494",
+      "messageKey": "2251799813688506"
+    },
+    {
+      "step": "Expected technical incident after job retries",
+      "processInstanceKey": "2251799813688581",
+      "productId": "S3-0d155f8e-incident",
+      "validationParentKey": "2251799813688513"
+    },
+    {
+      "step": "Three handled certification errors and review requested correction",
+      "processInstanceKey": "2251799813688621",
+      "productId": "S3-0d155f8e-review",
+      "attempts": 3,
+      "taskKey": "2251799813688839"
+    }
+  ]
+}

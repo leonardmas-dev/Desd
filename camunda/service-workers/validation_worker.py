@@ -21,14 +21,16 @@ LOG = logging.getLogger(__name__)
 JOB_TYPES = (
     "validate-product-details", "verify-organic-cert", "publish-product",
     "request-product-correction", "notify-product-published",
+    "send-product-submission", "send-corrected-details", "reject-expired-submission",
 )
 PRODUCT_FIELDS = (
     "productId", "productName", "description", "productCategory", "productPrice",
     "stockQuantity", "availableStart", "availableEnd", "productOrigin",
     "productAllergen", "organicClaimed", "organicCertNum", "harvestDate", "bestBeforeDate",
-    "seasonalStartDate", "seasonalEndDate",
+    "seasonalStartDate", "seasonalEndDate", "hygieneConfirmed", "producerId",
 )
-TEST_FIELDS = ("simulatedCertification", "certificationTimeout", "certificationRetrySeconds")
+TEST_FIELDS = ("simulatedCertification", "certificationTimeout", "certificationRetrySeconds",
+               "correctionTimeout")
 
 
 class ApiError(Exception):
@@ -127,7 +129,13 @@ class CamundaClient:
                    "messageId": message_id, "timeToLive": 300000}
         if self.tenant:
             payload["tenantId"] = self.tenant
-        return self.post("/messages/publication", payload)
+        try:
+            return self.post("/messages/publication", payload)
+        except ApiError as error:
+            # Camunda returns a conflict for an already buffered message ID.
+            # A retried send job has already completed its delivery in this case.
+            if error.status != 409:
+                raise
 
 
 def normalise_product_dates(values):
@@ -190,8 +198,11 @@ def validate_product(values):
     if organic is True and (not isinstance(values.get("organicCertNum"), str)
                             or not values["organicCertNum"].strip()):
         errors.append("An organic certification number is required for an organic claim.")
+    if values.get("hygieneConfirmed") is not None and type(values["hygieneConfirmed"]) is not bool:
+        errors.append("The hygiene declaration must be a Boolean.")
     return {"validationPassed": not errors, "validationErrors": errors,
-            "validationMessage": "\n".join(errors), "organicClaimed": organic is True}
+            "validationMessage": "\n".join(errors),
+            "organicClaimed": organic if type(organic) is bool else None}
 
 
 class Catalogue:
@@ -218,6 +229,11 @@ class Catalogue:
                        organicBadge=values["organicClaimed"],
                        catalogueStatus="ACTIVE" if available else "UNAVAILABLE_OFF_SEASON")
         with closing(sqlite3.connect(self.filename)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            existing = db.execute("SELECT payload FROM products WHERE product_id = ? AND submission_id = ?",
+                                  (values["productId"], values["submissionId"])).fetchone()
+            if existing:
+                product = json.loads(existing[0])
             db.execute("INSERT INTO products VALUES (?, ?, ?) ON CONFLICT(product_id) DO UPDATE SET "
                        "submission_id=excluded.submission_id, payload=excluded.payload",
                        (values["productId"], values["submissionId"], json.dumps(product)))
@@ -259,6 +275,19 @@ class ValidationWorker:
     def handle(self, job):
         values = job["variables"]
         job_type = job["type"]
+        if job_type in ("send-product-submission", "send-corrected-details"):
+            submitting = job_type == "send-product-submission"
+            correlation = (f"producer-{job['processInstanceKey']}" if submitting
+                           else values["submissionId"])
+            payload = {key: values.get(key) for key in PRODUCT_FIELDS}
+            # The form uses availableStart/End. Send both partner aliases from
+            # those fields so a correction replaces the dates together.
+            payload.update(submissionId=correlation,
+                           seasonalStartDate=values.get("availableStart"),
+                           seasonalEndDate=values.get("availableEnd"))
+            name = "brfn.product.submitted" if submitting else "brfn.product.corrected"
+            self.client.publish(name, correlation, payload, f"{name}-{job['jobKey']}")
+            return {"submissionId": correlation}
         if job_type == "validate-product-details":
             return validate_product(values)
         if job_type == "verify-organic-cert":
@@ -272,19 +301,29 @@ class ValidationWorker:
                           "change the claim, then resubmit for validation."]
             if not errors:
                 errors = ["Verification was unresolved or a retry was not approved. Review and correct the submission."]
-            feedback = {"validationErrors": errors, "validationMessage": "\n".join(errors)}
+            feedback = {"validationErrors": errors, "validationMessage": "\n".join(errors),
+                        "correctionRequested": True}
             self.client.publish("brfn.product.correction-requested", values["submissionId"],
                                 feedback, "correction-" + str(job["jobKey"]))
             return feedback
+        if job_type == "reject-expired-submission":
+            outcome = {"rejected": True, "published": False,
+                       "validationMessage": "The correction deadline expired."}
+            self.client.publish("brfn.product.rejected", values["submissionId"],
+                                outcome, "rejected-" + str(job["jobKey"]))
+            return outcome
         if job_type == "notify-product-published":
             if values.get("published") is not True:
                 raise BusinessError("PUBLICATION_REQUIRED", "Notify only after successful publication")
             product, _ = normalise_product_dates(values)
+            handoff = {key: product[key] for key in (
+                "productId", "submissionId", "stockQuantity", "availableStart", "availableEnd")}
+            handoff.update(productName=product.get("productName"),
+                           producerId=product.get("producerId"),
+                           seasonalStartDate=product["availableStart"],
+                           seasonalEndDate=product["availableEnd"])
             self.client.publish("brfn.inventory.product-listed", product["productId"],
-                                {key: product[key] for key in (
-                                    "productId", "submissionId", "stockQuantity",
-                                    "availableStart", "availableEnd")},
-                                "inventory-listed-" + str(job["jobKey"]))
+                                handoff, "inventory-listed-" + str(job["jobKey"]))
             self.client.publish("brfn.product.published", values["submissionId"],
                                 {"productId": values["productId"], "published": True},
                                 "published-" + str(job["jobKey"]))
@@ -345,6 +384,7 @@ def producer_message(client, filename, correlation=None):
     supplied = json.loads(Path(filename).read_text())
     correlation = correlation or str(uuid.uuid4())
     values = {key: supplied[key] for key in PRODUCT_FIELDS + TEST_FIELDS if key in supplied}
+    values, _ = normalise_product_dates(values)
     values["submissionId"] = correlation
     name = "brfn.product.corrected" if supplied.get("submissionId") else "brfn.product.submitted"
     if supplied.get("submissionId") and supplied["submissionId"] != correlation:

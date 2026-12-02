@@ -16,6 +16,11 @@
       <zeebe:subscription correlationKey="= submissionId" />
     </bpmn:extensionElements>
   </bpmn:message>
+  <bpmn:message id="Msg_Rejected" name="brfn.product.rejected">
+    <bpmn:extensionElements>
+      <zeebe:subscription correlationKey="= submissionId" />
+    </bpmn:extensionElements>
+  </bpmn:message>
   <bpmn:collaboration id="Collaboration_ProductValidation">
     <bpmn:participant id="Pool_Producer" name="Registered Producer" processRef="Process_ProducerSubmission" />
     <bpmn:participant id="Pool_Marketplace" name="BRFN Platform" processRef="Process_ProductValidation" />
@@ -23,6 +28,7 @@
     <bpmn:messageFlow id="M_Correct" name="Corrected product data" sourceRef="Task_SendCorrections" targetRef="Catch_CorrectedDetails" />
     <bpmn:messageFlow id="M_Feedback" name="Validation feedback" sourceRef="Task_RequestCorrection" targetRef="Catch_Correction" />
     <bpmn:messageFlow id="M_Published" name="Publication confirmed" sourceRef="Task_NotifyPublished" targetRef="Catch_Published" />
+    <bpmn:messageFlow id="M_Rejected" name="Correction expired" sourceRef="Task_RejectExpiredSubmission" targetRef="Pool_Producer" />
     <bpmn:textAnnotation id="Note_CertificationHandoff">
       <bpmn:text>Claimed organic certification must be valid before publication.
 Invalid: request correction and revalidate.
@@ -31,14 +37,14 @@ Review approval retries verification; it does not publish.</bpmn:text>
     </bpmn:textAnnotation>
     <bpmn:association id="Association_Certification" associationDirection="None" sourceRef="Task_VerifyCertification" targetRef="Note_CertificationHandoff" />
   </bpmn:collaboration>
-  <bpmn:process id="Process_ProducerSubmission" name="Producer submission and corrections" isExecutable="false">
-    <bpmn:documentation>Descriptive external producer process. SubmitProductDetails and CorrectProductDetails document the producer-facing input contract. Initial and corrected messages can be sent with the provided submit/correct commands; attaching these forms does not make this non-executable pool run in Tasklist. The executable Marketplace manual-review user task uses ManualCertificationReview.</bpmn:documentation>
+  <bpmn:process id="Process_ProducerSubmission" name="Producer submission and corrections" isExecutable="true">
+    <bpmn:documentation>The Producer uses Tasklist for submission and correction in the integrated demonstration. The producer send jobs publish message events to the BRFN Platform using the same submissionId for each attempt.</bpmn:documentation>
     <bpmn:startEvent id="Start_Producer" name="List a product">
       <bpmn:outgoing>P1</bpmn:outgoing>
     </bpmn:startEvent>
     <bpmn:userTask id="Task_SubmitDetails" name="Submit product details">
       <bpmn:extensionElements>
-        <zeebe:formDefinition formId="SubmitProductDetails" />
+        <zeebe:formDefinition formId="SubmitProductDetails" bindingType="deployment" />
         <zeebe:userTask />
       </bpmn:extensionElements>
       <bpmn:incoming>P1</bpmn:incoming>
@@ -60,6 +66,7 @@ Review approval retries verification; it does not publish.</bpmn:text>
       <bpmn:incoming>P4</bpmn:incoming>
       <bpmn:outgoing>P5</bpmn:outgoing>
       <bpmn:outgoing>P7</bpmn:outgoing>
+      <bpmn:outgoing>P_WaitRejected</bpmn:outgoing>
     </bpmn:eventBasedGateway>
     <bpmn:intermediateCatchEvent id="Catch_Published" name="Publication confirmed">
       <bpmn:incoming>P5</bpmn:incoming>
@@ -76,7 +83,7 @@ Review approval retries verification; it does not publish.</bpmn:text>
     </bpmn:intermediateCatchEvent>
     <bpmn:userTask id="Task_CorrectDetails" name="Correct product details">
       <bpmn:extensionElements>
-        <zeebe:formDefinition formId="CorrectProductDetails" />
+        <zeebe:formDefinition formId="CorrectProductDetails" bindingType="deployment" />
         <zeebe:userTask />
       </bpmn:extensionElements>
       <bpmn:incoming>P8</bpmn:incoming>
@@ -89,6 +96,19 @@ Review approval retries verification; it does not publish.</bpmn:text>
       <bpmn:incoming>P9</bpmn:incoming>
       <bpmn:outgoing>P10</bpmn:outgoing>
     </bpmn:sendTask>
+    <bpmn:intermediateCatchEvent id="Catch_Rejected" name="Submission expired">
+      <bpmn:incoming>P_WaitRejected</bpmn:incoming>
+      <bpmn:outgoing>P_Rejected</bpmn:outgoing>
+      <bpmn:messageEventDefinition messageRef="Msg_Rejected" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:boundaryEvent id="Boundary_CorrectionRejected" name="Correction expired" attachedToRef="Task_CorrectDetails">
+      <bpmn:outgoing>P_EditRejected</bpmn:outgoing>
+      <bpmn:messageEventDefinition messageRef="Msg_Rejected" />
+    </bpmn:boundaryEvent>
+    <bpmn:endEvent id="End_ProducerRejected" name="Submission closed">
+      <bpmn:incoming>P_Rejected</bpmn:incoming>
+      <bpmn:incoming>P_EditRejected</bpmn:incoming>
+    </bpmn:endEvent>
     <bpmn:sequenceFlow id="P1" sourceRef="Start_Producer" targetRef="Task_SubmitDetails" />
     <bpmn:sequenceFlow id="P2" sourceRef="Task_SubmitDetails" targetRef="Task_SendSubmission" />
     <bpmn:sequenceFlow id="P3" sourceRef="Task_SendSubmission" targetRef="Gateway_ProducerMerge" />
@@ -99,9 +119,12 @@ Review approval retries verification; it does not publish.</bpmn:text>
     <bpmn:sequenceFlow id="P6" sourceRef="Catch_Published" targetRef="End_ProducerPublished" />
     <bpmn:sequenceFlow id="P8" sourceRef="Catch_Correction" targetRef="Task_CorrectDetails" />
     <bpmn:sequenceFlow id="P9" sourceRef="Task_CorrectDetails" targetRef="Task_SendCorrections" />
+    <bpmn:sequenceFlow id="P_WaitRejected" sourceRef="Gateway_WaitOutcome" targetRef="Catch_Rejected" />
+    <bpmn:sequenceFlow id="P_Rejected" sourceRef="Catch_Rejected" targetRef="End_ProducerRejected" />
+    <bpmn:sequenceFlow id="P_EditRejected" sourceRef="Boundary_CorrectionRejected" targetRef="End_ProducerRejected" />
   </bpmn:process>
   <bpmn:process id="Process_ProductValidation" name="Use Case 1 - Product validation and certification" isExecutable="true">
-    <bpmn:documentation>Use Case 1 product validation and certification. Marketplace System is executable; the producer pool remains descriptive. Validate mandatory product fields and Boolean organicClaimed before routing. A claimed organic certificate must return valid before publication. Invalid certification requests producer correction and revalidation. The certification call activity invokes Process_ExternalCertification; its worker performs the external or simulated verification. SERVICE_UNAVAILABLE business errors, unavailable results and interrupting timeouts use the bounded retry route. After three failed attempts manual review is required. Approval authorizes another verification attempt; it never bypasses verification. Rejection requests correction. The three-attempt limit follows the team functionality specification; timeout and exponential retry base delay are configurable demonstration settings rather than additional case-study business rules. Taha Card 23 supplies the call and external interaction; Ahmed Cards 29 and 36 supply executable conditions and exception routing. Thierno Card 33 supplies workers; Leonard Card 32 supplies the review form.</bpmn:documentation>
+    <bpmn:documentation>Use Case 1 product validation and certification. Validate mandatory details and verify a claimed organic certificate before publication. Invalid details or certification go back to the Producer. Unavailable verification and timeouts follow bounded retries, then manual review. Review approval permits a fresh verification attempt. The correction deadline is a Sprint 3 Card 47 demo policy. Timed-out submissions end unpublished. Taha Card 23 supplied the certification call and external interaction. Ahmed Cards 29 and 36 supplied executable conditions and exception routing. Thierno Card 33 supplied workers. Leonard Card 32 supplied forms.</bpmn:documentation>
     <bpmn:startEvent id="Start_ProductSubmitted" name="Product submitted">
       <bpmn:outgoing>F1</bpmn:outgoing>
       <bpmn:messageEventDefinition messageRef="Msg_Submitted" />
@@ -156,11 +179,33 @@ Review approval retries verification; it does not publish.</bpmn:text>
       <bpmn:incoming>F_RequestCorrection</bpmn:incoming>
       <bpmn:outgoing>F4</bpmn:outgoing>
     </bpmn:sendTask>
-    <bpmn:intermediateCatchEvent id="Catch_CorrectedDetails" name="Corrected details received">
+    <bpmn:eventBasedGateway id="Gateway_WaitForCorrection" name="Wait for correction">
       <bpmn:incoming>F4</bpmn:incoming>
+      <bpmn:outgoing>F_WaitCorrected</bpmn:outgoing>
+      <bpmn:outgoing>F_WaitExpiry</bpmn:outgoing>
+    </bpmn:eventBasedGateway>
+    <bpmn:intermediateCatchEvent id="Catch_CorrectedDetails" name="Corrected details received">
+      <bpmn:incoming>F_WaitCorrected</bpmn:incoming>
       <bpmn:outgoing>F5</bpmn:outgoing>
       <bpmn:messageEventDefinition messageRef="Msg_Corrected" />
     </bpmn:intermediateCatchEvent>
+    <bpmn:intermediateCatchEvent id="Catch_CorrectionExpired" name="Correction deadline expired">
+      <bpmn:incoming>F_WaitExpiry</bpmn:incoming>
+      <bpmn:outgoing>F_RejectExpired</bpmn:outgoing>
+      <bpmn:timerEventDefinition>
+        <bpmn:timeDuration xsi:type="bpmn:tFormalExpression">= if correctionTimeout = null then duration("P1D") else duration(correctionTimeout)</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:intermediateCatchEvent>
+    <bpmn:sendTask id="Task_RejectExpiredSubmission" name="Reject listing and notify producer">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="reject-expired-submission" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>F_RejectExpired</bpmn:incoming>
+      <bpmn:outgoing>F_EndRejected</bpmn:outgoing>
+    </bpmn:sendTask>
+    <bpmn:endEvent id="End_ListingRejected" name="Listing rejected unpublished">
+      <bpmn:incoming>F_EndRejected</bpmn:incoming>
+    </bpmn:endEvent>
     <bpmn:exclusiveGateway id="Gateway_CertificationResult" name="Certification result?" default="F_UnexpectedResult">
       <bpmn:incoming>F6</bpmn:incoming>
       <bpmn:outgoing>F_CertValid</bpmn:outgoing>
@@ -207,11 +252,12 @@ Review approval retries verification; it does not publish.</bpmn:text>
       <bpmn:extensionElements>
         <zeebe:ioMapping>
           <zeebe:output source="= reviewApproved" target="reviewApproved" />
+          <zeebe:output source="= certRevNotes" target="certRevNotes" />
           <zeebe:output source="= 0" target="certificationFailures" />
         </zeebe:ioMapping>
         <zeebe:userTask />
         <zeebe:assignmentDefinition candidateGroups="marketplace-reviewers" />
-        <zeebe:formDefinition formId="ManualCertificationReview" />
+        <zeebe:formDefinition formId="ManualCertificationReview" bindingType="deployment" />
       </bpmn:extensionElements>
       <bpmn:incoming>F_Review</bpmn:incoming>
       <bpmn:outgoing>F_ReviewDecision</bpmn:outgoing>
@@ -227,32 +273,30 @@ Review approval retries verification; it does not publish.</bpmn:text>
       <bpmn:incoming>F_ReviewCorrection</bpmn:incoming>
       <bpmn:outgoing>F_RequestCorrection</bpmn:outgoing>
     </bpmn:exclusiveGateway>
-    <bpmn:scriptTask id="Task_ValidateDetails" name="Validate product details">
+    <bpmn:serviceTask id="Task_ValidateDetails" name="Validate product details">
       <bpmn:documentation>Job type validate-product-details. Consume the shared form keys productId, productName, description, productCategory, productPrice, stockQuantity, availableStart, availableEnd, productOrigin and Boolean organicClaimed. Check optional relevant harvestDate, bestBeforeDate, productAllergen and organicCertNum. Return Boolean validationPassed, validationErrors and validationMessage for the correction form. Missing or wrongly typed organicClaimed is a validation error, never an implicit non-organic claim. Canonical form keys are used directly; the worker does not expect the older category/unitPrice/startDate/postcode aliases.</bpmn:documentation>
       <bpmn:extensionElements>
+        <zeebe:taskDefinition type="validate-product-details" />
         <zeebe:ioMapping>
           <zeebe:output source="= validationPassed" target="validationPassed" />
           <zeebe:output source="= validationErrors" target="validationErrors" />
           <zeebe:output source="= organicClaimed" target="organicClaimed" />
           <zeebe:output source="= 0" target="certificationFailures" />
+          <zeebe:output source="= null" target="certificationResult" />
           <zeebe:output source="= validationMessage" target="validationMessage" />
         </zeebe:ioMapping>
-        <zeebe:script expression="=productName != null and productCategory != null and productPrice != null and productPrice &#62; 0 and stockQuantity != null and stockQuantity &#62; 0 and seasonalStartDate != null and seasonalEndDate != null and productOrigin != null and productAllergen != null" resultVariable="validationPassed" />
       </bpmn:extensionElements>
       <bpmn:incoming>F2</bpmn:incoming>
       <bpmn:outgoing>F3</bpmn:outgoing>
-    </bpmn:scriptTask>
-    <bpmn:scriptTask id="Task_PublishProduct" name="Publish validated product">
+    </bpmn:serviceTask>
+    <bpmn:serviceTask id="Task_PublishProduct" name="Publish validated product">
       <bpmn:documentation>Publish only after successful mandatory validation and successful certification verification where claimed. Exact stock and seasonal rules are shared with the inventory process under Use Case 1.</bpmn:documentation>
       <bpmn:extensionElements>
-        <zeebe:script expression="=true" resultVariable="published" />
-        <zeebe:ioMapping>
-          <zeebe:output source="=organicClaimed = true and certificationResult = &#34;valid&#34;" target="organicBadge" />
-        </zeebe:ioMapping>
+        <zeebe:taskDefinition type="publish-product" />
       </bpmn:extensionElements>
       <bpmn:incoming>F7</bpmn:incoming>
       <bpmn:outgoing>F8</bpmn:outgoing>
-    </bpmn:scriptTask>
+    </bpmn:serviceTask>
     <bpmn:boundaryEvent id="Boundary_CertificationTimeout" name="Verification timed out" attachedToRef="Task_VerifyCertification">
       <bpmn:outgoing>F_TimeoutRetry</bpmn:outgoing>
       <bpmn:timerEventDefinition>
@@ -284,7 +328,11 @@ Review approval retries verification; it does not publish.</bpmn:text>
     <bpmn:sequenceFlow id="F8" sourceRef="Task_PublishProduct" targetRef="Task_NotifyPublished" />
     <bpmn:sequenceFlow id="F9" sourceRef="Task_NotifyPublished" targetRef="End_ProductPublished" />
     <bpmn:sequenceFlow id="F_RequestCorrection" sourceRef="Gateway_CorrectionMerge" targetRef="Task_RequestCorrection" />
-    <bpmn:sequenceFlow id="F4" sourceRef="Task_RequestCorrection" targetRef="Catch_CorrectedDetails" />
+    <bpmn:sequenceFlow id="F4" sourceRef="Task_RequestCorrection" targetRef="Gateway_WaitForCorrection" />
+    <bpmn:sequenceFlow id="F_WaitCorrected" sourceRef="Gateway_WaitForCorrection" targetRef="Catch_CorrectedDetails" />
+    <bpmn:sequenceFlow id="F_WaitExpiry" sourceRef="Gateway_WaitForCorrection" targetRef="Catch_CorrectionExpired" />
+    <bpmn:sequenceFlow id="F_RejectExpired" sourceRef="Catch_CorrectionExpired" targetRef="Task_RejectExpiredSubmission" />
+    <bpmn:sequenceFlow id="F_EndRejected" sourceRef="Task_RejectExpiredSubmission" targetRef="End_ListingRejected" />
     <bpmn:sequenceFlow id="F_CertInvalid" name="Invalid" sourceRef="Gateway_CertificationResult" targetRef="Gateway_CorrectionMerge">
       <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">= certificationResult = "invalid"</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
@@ -588,6 +636,10 @@ Review approval retries verification; it does not publish.</bpmn:text>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Edge_F4" bpmnElement="F4">
         <di:waypoint x="480" y="1240" />
+        <di:waypoint x="463" y="1240" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_WaitCorrected" bpmnElement="F_WaitCorrected">
+        <di:waypoint x="413" y="1240" />
         <di:waypoint x="398" y="1240" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Edge_F_CertInvalid" bpmnElement="F_CertInvalid">
@@ -726,6 +778,64 @@ Review approval retries verification; it does not publish.</bpmn:text>
         <bpmndi:BPMNLabel>
           <dc:Bounds x="806" y="445" width="89" height="27" />
         </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Shape_Catch_Rejected" bpmnElement="Catch_Rejected">
+        <dc:Bounds x="1502" y="230" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1460" y="270" width="120" height="14" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Boundary_CorrectionRejected" bpmnElement="Boundary_CorrectionRejected">
+        <dc:Bounds x="1208" y="285" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_End_ProducerRejected" bpmnElement="End_ProducerRejected">
+        <dc:Bounds x="1662" y="230" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="1630" y="207" width="100" height="14" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_P_WaitRejected" bpmnElement="P_WaitRejected">
+        <di:waypoint x="910" y="248" />
+        <di:waypoint x="1502" y="248" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P_Rejected" bpmnElement="P_Rejected">
+        <di:waypoint x="1538" y="248" />
+        <di:waypoint x="1662" y="248" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_P_EditRejected" bpmnElement="P_EditRejected">
+        <di:waypoint x="1244" y="303" />
+        <di:waypoint x="1680" y="303" />
+        <di:waypoint x="1680" y="266" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Shape_Gateway_WaitForCorrection" bpmnElement="Gateway_WaitForCorrection">
+        <dc:Bounds x="413" y="1215" width="50" height="50" />
+        <bpmndi:BPMNLabel><dc:Bounds x="414" y="1182" width="60" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Catch_CorrectionExpired" bpmnElement="Catch_CorrectionExpired">
+        <dc:Bounds x="420" y="1352" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="385" y="1396" width="106" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Task_RejectExpiredSubmission" bpmnElement="Task_RejectExpiredSubmission">
+        <dc:Bounds x="530" y="1330" width="150" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_End_ListingRejected" bpmnElement="End_ListingRejected">
+        <dc:Bounds x="742" y="1352" width="36" height="36" />
+        <bpmndi:BPMNLabel><dc:Bounds x="704" y="1396" width="112" height="27" /></bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_F_WaitExpiry" bpmnElement="F_WaitExpiry">
+        <di:waypoint x="438" y="1265" />
+        <di:waypoint x="438" y="1352" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_RejectExpired" bpmnElement="F_RejectExpired">
+        <di:waypoint x="456" y="1370" />
+        <di:waypoint x="530" y="1370" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_EndRejected" bpmnElement="F_EndRejected">
+        <di:waypoint x="680" y="1370" />
+        <di:waypoint x="742" y="1370" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_M_Rejected" bpmnElement="M_Rejected">
+        <di:waypoint x="605" y="1410" />
+        <di:waypoint x="605" y="1450" />
+        <di:waypoint x="2490" y="1450" />
+        <di:waypoint x="2490" y="430" />
+        <bpmndi:BPMNLabel><dc:Bounds x="2180" y="1456" width="130" height="14" /></bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>
