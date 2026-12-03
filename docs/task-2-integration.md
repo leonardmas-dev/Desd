@@ -71,3 +71,6 @@ The listed-product event always follows successful catalogue publication. Order 
 ## Verification
 
 The [Sprint 3 setup instructions](../camunda/README.md#sprint-3-integrated-deployment) and [test evidence](../camunda/tests/evidence/sprint3/) cover the current branch handoff. The live team environment needs the same resource versions and worker settings for its demonstration.
+
+
+Made by Ahmed and Yaseen.
