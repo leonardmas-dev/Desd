@@ -61,27 +61,27 @@
       "values": [
         {
           "label": "Vegetable",
-          "value": "value"
+          "value": "Vegetable"
         },
         {
           "label": "Fruit",
-          "value": "value2"
+          "value": "Fruit"
         },
         {
           "label": "Meat",
-          "value": "value3"
+          "value": "Meat"
         },
         {
           "label": "Dairy",
-          "value": "value4"
+          "value": "Dairy"
         },
         {
           "label": "Bakery",
-          "value": "value5"
+          "value": "Bakery"
         },
         {
           "label": "Other",
-          "value": "value6"
+          "value": "Other"
         }
       ],
       "type": "select",
