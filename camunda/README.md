@@ -31,12 +31,13 @@ curl --fail-with-body "$CAMUNDA_REST_URL/v2/deployments" \
   -F 'resources=@camunda/forms/SubmitProductDetails.form' \
   -F 'resources=@camunda/forms/CorrectProductDetails.form' \
   -F 'resources=@camunda/forms/ManualCertificationReview.form' \
-  -F 'resources=@Forms 2/InvestigateInventoryError.form'
+  -F 'resources=@camunda/forms/InvestigateInventoryError.form' \
+  -F 'resources=@camunda/forms/ProducerRestockForm.form'
 ```
 
-Deploy the forms and the one selected DMN with the BPMN resources in the same
-deployment so deployment bindings resolve. The alternative DMN under `dmn/` defines
-the same decision ID. Use a separate catalogue for each fresh test engine.
+Deploy all five canonical forms and the DMN (`models/Product availability.dmn`) with the
+BPMN resources in the same deployment so `bindingType="deployment"` references resolve.
+Use a separate catalogue for each fresh test engine.
 
 Run these three commands in separate terminals with the same environment and
 virtual environment from above. Enable scenario overrides only on an isolated
@@ -45,8 +46,14 @@ local registry for synthetic tests.
 ```sh
 python camunda/service-workers/mock_certification.py --allow-scenarios
 python camunda/service-workers/validation_zeebe_worker.py
-python workers/inventory_worker.py
+python camunda/service-workers/inventory_worker.py
 ```
+
+For **Camunda 8 SaaS** deployments, export `ZEEBE_CLIENT_ID`, `ZEEBE_CLIENT_SECRET`,
+`ZEEBE_CLUSTER_ID`, `ZEEBE_REGION`, and `CAMUNDA_REST_URL`. Both workers automatically
+reuse the `ZEEBE_CLIENT_ID` / `ZEEBE_CLIENT_SECRET` OAuth credentials (defaulting the
+token endpoint to `https://login.cloud.camunda.io/oauth/token` unless `CAMUNDA_TOKEN_URL`
+is explicitly set).
 
 Open Tasklist and start **Producer submission and corrections** from Processes.
 Assign **Submit product details** to yourself. For a valid organic synthetic listing

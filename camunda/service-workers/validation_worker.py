@@ -3,7 +3,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from datetime import date
+from datetime import date, datetime, timezone
 import json
 import logging
 import math
@@ -69,16 +69,19 @@ class TokenProvider:
         with self.lock:
             if self.token and self.expires > time.time() + 30:
                 return self.token
-            names = ("CAMUNDA_TOKEN_URL", "CAMUNDA_CLIENT_ID", "CAMUNDA_CLIENT_SECRET")
-            if not all(os.environ.get(name) for name in names):
+            client_id = os.environ.get("CAMUNDA_CLIENT_ID") or os.environ.get("ZEEBE_CLIENT_ID")
+            client_secret = os.environ.get("CAMUNDA_CLIENT_SECRET") or os.environ.get("ZEEBE_CLIENT_SECRET")
+            token_url = os.environ.get("CAMUNDA_TOKEN_URL") or (
+                "https://login.cloud.camunda.io/oauth/token" if client_id and client_secret else ""
+            )
+            if not all((token_url, client_id, client_secret)):
                 return ""
-            token_url = os.environ["CAMUNDA_TOKEN_URL"]
             if urlparse(token_url).scheme != "https":
                 raise ValueError("CAMUNDA_TOKEN_URL must use HTTPS")
             data = post_json(token_url, {
                 "grant_type": "client_credentials",
-                "client_id": os.environ["CAMUNDA_CLIENT_ID"],
-                "client_secret": os.environ["CAMUNDA_CLIENT_SECRET"],
+                "client_id": client_id,
+                "client_secret": client_secret,
                 "audience": os.environ.get("CAMUNDA_TOKEN_AUDIENCE", "zeebe.camunda.io"),
             })
             self.token = data["access_token"]
@@ -227,7 +230,8 @@ class Catalogue:
         product = {key: values.get(key) for key in PRODUCT_FIELDS}
         product.update(published=True, available=available,
                        organicBadge=values["organicClaimed"],
-                       catalogueStatus="ACTIVE" if available else "UNAVAILABLE_OFF_SEASON")
+                       catalogueStatus="ACTIVE" if available else "UNAVAILABLE_OFF_SEASON",
+                       createdAt=datetime.now(timezone.utc).isoformat())
         with closing(sqlite3.connect(self.filename)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             existing = db.execute("SELECT payload FROM products WHERE product_id = ? AND submission_id = ?",

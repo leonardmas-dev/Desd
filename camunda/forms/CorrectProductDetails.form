@@ -188,6 +188,7 @@
     },
     {
       "label": "Allergen Details",
+      "description": "Declare any of the 14 UK allergens (celery, cereals containing gluten, crustaceans, eggs, fish, lupin, milk, molluscs, mustard, nuts, peanuts, sesame, soya, sulphur dioxide) or enter 'None'",
       "type": "textfield",
       "layout": {
         "row": "Row_0ja5tpy",
@@ -240,7 +241,7 @@
       },
       "id": "Field_1m11drd",
       "key": "organicCertNum",
-      "description": "* Only fill if claiming organic statua"
+      "description": "* Only fill if claiming organic status"
     },
     {
       "label": "Submit",

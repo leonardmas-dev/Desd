@@ -30,7 +30,7 @@
     <bpmn:messageFlow id="Msg_Payout"         name="Weekly Payout (95%)"             sourceRef="Task_Settlement"  targetRef="Pool_Producers" />
   </bpmn:collaboration>
 
-  <bpmn:process id="Process_Strategic" name="Bristol Food Network — Strategic Enterprise Process" isExecutable="true">
+  <bpmn:process id="Process_Strategic" name="Bristol Food Network — Strategic Enterprise Process" isExecutable="false">
     <bpmn:laneSet id="LS1">
       <bpmn:lane id="Lane_Product" name="Product &amp; Catalogue Management">
         <bpmn:flowNodeRef>Start_1</bpmn:flowNodeRef>

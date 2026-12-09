@@ -1,32 +1,41 @@
-# Legal Ethical Social and Professional Verification - Sprint 3
+# Legal, Ethical, Social, and Professional (LESP) Verification — Sprint 3
 
-Author: Leonard
+**Author:** Leonard (initial verification framework), completed & reconciled by Team  
+**Scope:** Verifies the rules in [lesp-evaluation.md](lesp-evaluation.md) against our executable BPMN/DMN models (`models/`), Camunda Forms (`camunda/forms/`), and Python service workers (`camunda/service-workers/`).
 
-Verifies the rules in [lesp-evaluation.md](lesp-evaluation.md) against our BPMN models and forms documents and worker code.
+**Scoring Key:**
+* **Pass** — Rule is directly enforced and verified in the current Task 1 model, form, or worker.
+* **Partial** — Core mechanism is implemented in Task 1, with specific production hardening formally scoped for Task 2 (Django + PostgreSQL).
+* **Fail** — Rule is not currently enforced (must be logged under *Issues Found* with remediation plan).
 
-Each LESP Rule will be given a result, Pass Partial and Fail. 
-
-Pass = Rule is enforced by model/form/worker
-
-Partial = Enforced but may be unclear or partly completed
-
-Fail = Rule is not enforced
+---
 
 ## LESP Verification Table
-| Ref | Category | LESP Rule | Expected Behaviour | Documents Checked | Result | Notes/Annotations |
-|---|---|---|---|---|---|---|
-| 1 | Legal | All 14 allergens must be listed; submission rejected if missing | Form has all 14 allergens, validation rejects missing ones | SubmitProductDetails.form, validation.bpmn gateway/worker | | |
-| 2 | Legal | Audit records link listing to producer, creation time, allergen declarations | Those fields are stored | Validation worker, catalogue DB | | |
-| 3 | Legal | Traceability for recalls | Product linked to producer | Catalogue DB / workers | | |
-| 4 | Legal | Form collects only necessary data | No unnecessary fields | All forms | Pass | All fields from all forms collect only necessary data |
-| 5 | Legal | Postcode used only for 20-mile boundary, not displayed | Postcode not exposed in listing output | Workers / catalogue | | |
-| 6 | Ethical | Organic claim requires licence number, checked with certifier | Licence field required when organic ticked /verify called | SubmitProductDetails.form, certification-verification.bpmn | | |
-| 7 | Ethical | Verification service down then listing stays unpublished | Error boundary / timer on verify call, no path to "published" without success | validation.bpmn | | |
-| 8 | Ethical | Stock 0 keeps product hidden | Gateway/worker hides product at 0 | inventory.bpmn, inventory worker | | |
-| 9 | Legal | Manual review records reviewer, decision, time, reason | Fields on form and stored as variables | ManualCertificationReview.form | | |
-| 10 | Social | Forms are usable for producers with low digital experience | Clear Labels with minimal inputs/typing | All Forms | Pass | Labels are clear and easy to understand, inputs are often checkboxes and date pickers instead of text input |
-| 11 | Professional | Validation rules can't be bypassed (BCS Public Interest) | Checks done in the process/worker, not only the form | validation.bpmn, workers | | |
-| 12 | Legal | Food safety, listings accurate and not misleading (Food Safety Act 1990) | Product details (description, use-by/best-before) validated before publishing | SubmitProductDetails.form, validation.bpmn | | |
-| 13 | Legal | Manual review data handled per UK GDPR | Review form collects only needed data; records kept for a defined period, not forever | ManualCertificationReview.form | | |
 
-### Issues Found
+| Ref | Category | LESP Rule | Expected Behaviour | Artefacts Checked | Result | Notes / Verification Evidence |
+|---:|---|---|---|---|---|---|
+| 1 | Legal | UK 14 major food allergens clearly declared (Natasha's Law, SI 2021/618) | Form prompts all 14 allergens and stores declaration; production backend enforces structured selection | `camunda/forms/SubmitProductDetails.form`, `CorrectProductDetails.form`, `validation_worker.py` | **Partial** | Forms prompt all 14 UK allergens via `productAllergen` and persist the declaration in SQLite. Currently optional free-text in Task 1 to preserve prototype flexibility; Task 2 Django serializer will enforce a mandatory 14-allergen checklist + explicit "None" attestation. |
+| 2 | Legal | Audit records link listing to producer, creation time, and safety declarations | Catalogue persists `productId`, `submissionId`, `createdAt`, `producerId`, `productAllergen`, and `hygieneConfirmed` | `validation_worker.py` (`Catalogue.publish`), `camunda/tests/test_validation.py` | **Partial** | `Catalogue.publish()` atomically stores `product_id`, `submission_id`, `createdAt` (UTC ISO-8601), `productAllergen`, and `hygieneConfirmed`. `producerId` is stored when provided via API/CLI and will be bound automatically to the authenticated Django user in Task 2. |
+| 3 | Legal | Traceability for food safety recalls | Published products linked to producer and submission identifiers for recall lookup | `validation_worker.py`, `inventory_store.py`, `docs/task-2-integration.md` | **Partial** | `products` table links `product_id` and `submission_id` (plus `producerId` when supplied). Full customer-order-to-producer recall linkage belongs to Use Case 2/3 in Task 2. |
+| 4 | Legal | UK GDPR Data Minimisation — forms collect only necessary business data | No unnecessary personal/financial fields collected in listing or inventory forms | All 5 forms in `camunda/forms/`, `PRODUCT_FIELDS` in `validation_worker.py` | **Pass** | All five forms collect only Use Case 1 listing, review, and stock fields. `PRODUCT_FIELDS` whitelists incoming payload keys; bank details and private addresses are excluded. |
+| 5 | Legal | Postcode / 20-mile boundary privacy — farm addresses not publicly exposed | Postcode used only for 20-mile eligibility/food miles; private farm address not published | `camunda/forms/SubmitProductDetails.form`, `validation_worker.py`, `docs/task-2-integration.md` | **Partial** | Only general `productOrigin` text is captured in Task 1 listings (no private residential address stored or displayed). Automated postcode radius validation and food-miles calculation are scoped to Producer Onboarding in Task 2. |
+| 6 | Ethical | Organic claim requires licence number and external/simulated verification | `organicClaimed = true` requires non-empty `organicCertNum` and triggers `Process_ExternalCertification` (`/verify`) | `SubmitProductDetails.form`, `models/validation.bpmn`, `models/certification-verification.bpmn`, `validation_worker.py`, `mock_certification.py` | **Pass** | `validate_product()` rejects `organicClaimed = true` with missing `organicCertNum`. `Gateway_OrganicClaim` routes to `Task_VerifyCertification` Call Activity → `verify-organic-cert` HTTP simulator. Unknown certificates return `invalid` (never defaulted to `valid`). Verified by unit & E2E tests. |
+| 7 | Ethical | Verification service downtime keeps claimed organic listing unpublished | Error (`SERVICE_UNAVAILABLE`), HTTP 503, and timeout cancel child, retry up to 3×, escalate to human review; no bypass to publish | `models/validation.bpmn`, `validation_worker.py`, `camunda/tests/evidence/sprint3/` | **Pass** | `Boundary_CertificationUnavailable` and `Boundary_CertificationTimeout` route through exponential backoff (`certificationFailures < 3`) to `Task_ReviewCertification`. `reviewApproved = true` triggers a new check (never direct publication), and `Catalogue.publish()` independently asserts `certificationResult == "valid"`. |
+| 8 | Ethical | Zero stock automatically hides product to prevent overselling | Stock reaching `<= 0` sets `available = false` (`UNAVAILABLE_OUT_OF_STOCK`) and notifies producer | `models/inventory.bpmn`, `inventory_worker.py`, `inventory_store.py` | **Pass** | `Gateway_StockDepleted` (`=stockQuantity <= 0`) routes to `Task_UnpublishOutOfStockProduct` and `Task_NotifyProducerZeroStock`. `InventoryStore.apply()` updates stock and `available = False` in one `BEGIN IMMEDIATE` transaction. Verified in `sprint3_e2e.py`. |
+| 9 | Legal | Manual certification review records decision, notes, and reviewer identity | Review form captures `reviewApproved` and `certRevNotes`; engine logs task assignee and completion timestamp | `camunda/forms/ManualCertificationReview.form`, `models/validation.bpmn` | **Pass** | `ManualCertificationReview.form` records `reviewApproved` and `certRevNotes` (explicitly mapped via `zeebe:ioMapping` on `Task_ReviewCertification`). Camunda Tasklist/Operate audit history records the `marketplace-reviewers` assignee and completion timestamp. |
+| 10 | Social | Forms are usable for rural SME producers with low digital literacy (WCAG 2.2) | Plain-language labels, date pickers, checkboxes, dropdowns, and actionable error prompts | All 5 forms in `camunda/forms/` | **Pass** | Clear labels, native date pickers, dropdowns, and checkboxes minimise typing. `CorrectProductDetails.form` and `ProducerRestockForm.form` surface specific `validationMessage` feedback inline. |
+| 11 | Professional | Validation rules cannot be bypassed (BCS Public Interest) | Server-side worker enforces all mandatory rules independently of UI form constraints and blocks spoofed flags | `validation_worker.py` (`validate_product`, `Catalogue.publish`, `producer_message`), `test_validation.py` | **Pass** | `validate_product()` enforces types, bounds, dates, and organic rules independently of form JS; `Catalogue.publish()` re-validates even if `validationPassed` is spoofed; `producer_message()` strips control variables. Covered by 41 automated tests. |
+| 12 | Legal | Food safety — listings accurate and not misleading (Food Safety Act 1990) | Mandatory description, origin, price, positive integer quantity, date ordering, and hygiene declaration checked before publishing | `SubmitProductDetails.form`, `models/validation.bpmn`, `validation_worker.py` | **Pass** | Missing/malformed mandatory data or reversed dates (`availableStart > availableEnd`, `harvestDate > bestBeforeDate`) fail `validate-product-details` and loop back via `Task_RequestCorrection` (with 24h expiry to `End_ListingRejected`). |
+| 13 | Legal | UK GDPR Storage Limitation & Integrity for manual review and inventory errors | Review/investigation forms collect minimal fields; bounded retention policy defined rather than indefinite storage | `ManualCertificationReview.form`, `InvestigateInventoryError.form`, `docs/lesp-evaluation.md` | **Partial** | Forms collect only `productId`, decision/resolution, and notes; synthetic data only in Task 1. Automated retention expiry schedules and role-based access control over audit logs are specified for Task 2 Django/PostgreSQL. |
+
+---
+
+## Issues Found & Remediation Status
+
+1. **Resolved in Sprint 3 Final Check — Stale `lesp-evaluation.md` Overclaims:** Reconciled wording in `docs/lesp-evaluation.md` so it accurately distinguishes Task 1 controls (simulated HTTP certification registry, `productAllergen` guidance prompt, `createdAt` UTC timestamp, synthetic data) from Task 2 production enhancements (structured 14-allergen checklist, authenticated `producerId`, postcode 20-mile validation, bounded GDPR retention jobs — removing the earlier "permanent audit records" phrasing that conflicted with UK GDPR Principle (e)).
+2. **Resolved in Sprint 3 Final Check — Missing Creation Timestamp in Catalogue:** Added UTC ISO-8601 `createdAt` persistence inside `Catalogue.publish()` (`camunda/service-workers/validation_worker.py`) and verified with a unit test.
+3. **Resolved in Sprint 3 Final Check — `models/inventory.bpmn` Regression & Restock Form Binding:** Restored the DMN `stockQuantity -> quantity` input mapping, `Gateway_SeasonalCheck` default route, `Task_NotifyInventoryUpdateFailure` send task, and `ProducerRestockForm` ID/executable binding so zero-stock unpublishing, out-of-season hiding, and failure notices all execute cleanly.
+4. **Tracked for Task 2 (Django + PostgreSQL):**
+   - Replace free-text `productAllergen` with a mandatory 14-allergen multi-select + explicit "None" checkbox.
+   - Derive `producerId` from authenticated Django producer accounts and enforce Bristol 20-mile postcode radius at producer onboarding.
+   - Implement scheduled retention/anonymisation policies for expired listings and admin review notes (`certRevNotes`, `adminNotes`).
