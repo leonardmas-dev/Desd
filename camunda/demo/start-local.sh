@@ -90,6 +90,12 @@ pids+=("$!")
 "$python_bin" camunda/service-workers/inventory_worker.py >"$out/inventory.log" 2>&1 &
 pids+=("$!")
 
+# Wait for the workers to initialise the shared SQLite catalogue before running E2E checks.
+for ((attempt=0; attempt<30; attempt++)); do
+  [[ -f "$CATALOGUE_DB" ]] && break
+  sleep 0.5
+done
+
 "$python_bin" camunda/tests/sprint3_e2e.py --engine "$engine" --db "$CATALOGUE_DB" --output "$out/sprint3-results.json"
 printf '\nOpen %s/operate and %s/tasklist with the local demo account.\n' "$engine" "$engine"
 printf 'Re-run the connected checks with: %s camunda/tests/sprint3_e2e.py --engine "%s" --db "%s" --output "%s/sprint3-results.json"\n' "$python_bin" "$engine" "$CATALOGUE_DB" "$out"
