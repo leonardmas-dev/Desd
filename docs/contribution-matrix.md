@@ -1,7 +1,7 @@
 # Signed Contribution Matrix — UFCFTR-30-3 Assessment Task 1
 
 > **ACTION REQUIRED BEFORE SUBMISSION (10 December 2026, 14:00):**  
-> All five team members must agree on the **Contribution %** column (must sum to **100%**), verify their **Key Contributions**, and enter their **Full Name, Student ID, Signature/Confirmation, and Date** below before pushing the final commit to `main`.
+> Add Leonard Masters' **Student ID**, verify each member's **Key Contributions**, and enter each member's **Signature / Confirmation** and **Date** below before merging to `main`.
 
 **Module:** UFCFTR-30-3 Distributed & Enterprise Software Development (2026–27)  
 **Assessment:** Task 1 — Socio-Technical Modelling, BPMN & Process Automation  
@@ -15,11 +15,11 @@
 
 | Team Member | Student ID | Sprint Roles (S1 / S2 / S3) | Key Artefacts & Contributions (Repo + Modeler + Demo) | Agreed Contribution % | Signature / Confirmation | Date |
 | :--- | :--- | :--- | :--- | :---: | :--- | :--- |
-| **Ahmed Deraz** | *[Enter ID]* | Scrum Master / Developer / Developer | Strategic BPMN rework, Stakeholder Matrix, i\* SR consolidation, `models/validation.bpmn` executable configuration, `validation_worker.py`, `validation_zeebe_worker.py`, `mock_certification.py`, `inventory_store.py`, `test_validation.py`, `sprint3_e2e.py`, `docs/validation-feel-tests.md`, `docs/sprint-3-case1-review.md`, `docs/task-2-integration.md` (co-author), Sprint 2 & 3 Camunda Operate/Tasklist evidence | **[TBD]%** | *[Sign / Confirm]* | *[YYYY-MM-DD]* |
-| **Yaseen Sassi** | *[Enter ID]* | Product Owner / Developer / Scrum Master | Functionalities Justification, Stakeholder Matrix review, i\* SD actors/dependencies & diagram (`diagrams/IStar-SD-Image.*`), `models/inventory.bpmn` operational modelling & exception paths, `docs/task-2-integration.md` (co-author), PR reviews & Sprint 3 coordination | **[TBD]%** | *[Sign / Confirm]* | *[YYYY-MM-DD]* |
-| **Thierno Batiga** | *[Enter ID]* | Developer / Developer / Product Owner | Case Study customer/rules analysis, `docs/lesp-evaluation.md`, Validation service task snapshots, `camunda/service-workers/inventory_worker.py` PyZeebe implementation & worker updates, Sprint 3 backlog ownership | **[TBD]%** | *[Sign / Confirm]* | *[YYYY-MM-DD]* |
-| **Leonard Masters** | *[Enter ID]* | Developer / Scrum Master / Developer | Strategic BPMN drafts, i\* SD review, Camunda Forms (`SubmitProductDetails`, `CorrectProductDetails`, `ManualCertificationReview`, `ProducerRestockForm`, `InvestigateInventoryError`), `docs/lesp-verification.md`, repository ownership & PR merges | **[TBD]%** | *[Sign / Confirm]* | *[YYYY-MM-DD]* |
-| **Taha Helilou** | *[Enter ID]* | Developer / Product Owner / Developer | Case Study producer capability & geographic/distributed analysis (`docs/case-study-analysis.md`), `models/certification-verification.bpmn` Call Activity child process & SR alignment, `models/Product availability.dmn` decision table, Sprint 2 Product Owner & shared Camunda deployment | **[TBD]%** | *[Sign / Confirm]* | *[YYYY-MM-DD]* |
+| **Ahmed Deraz** | `24046227` | Scrum Master / Developer / Developer | Strategic BPMN rework, Stakeholder Matrix, i\* SR consolidation, `models/validation.bpmn` executable configuration, `validation_worker.py`, `validation_zeebe_worker.py`, `mock_certification.py`, `inventory_store.py`, `test_validation.py`, `sprint3_e2e.py`, `docs/validation-feel-tests.md`, `docs/sprint-3-case1-review.md`, `docs/task-2-integration.md` (co-author), Sprint 2 & 3 Camunda Operate/Tasklist evidence | **20%** | *[Sign / Confirm]* | *[YYYY-MM-DD]* |
+| **Yaseen Sassi** | `24023127` | Product Owner / Developer / Scrum Master | Functionalities Justification, Stakeholder Matrix review, i\* SD actors/dependencies & diagram (`diagrams/IStar-SD-Image.*`), `models/inventory.bpmn` operational modelling & exception paths, `docs/task-2-integration.md` (co-author), PR reviews & Sprint 3 coordination | **20%** | *[Sign / Confirm]* | *[YYYY-MM-DD]* |
+| **Thierno Batiga** | `24024769` | Developer / Developer / Product Owner | Case Study customer/rules analysis, `docs/lesp-evaluation.md`, Validation service task snapshots, `camunda/service-workers/inventory_worker.py` PyZeebe implementation & worker updates, Sprint 3 backlog ownership | **20%** | *[Sign / Confirm]* | *[YYYY-MM-DD]* |
+| **Leonard Masters** | *[Enter ID]* | Developer / Scrum Master / Developer | Strategic BPMN drafts, i\* SD review, Camunda Forms (`SubmitProductDetails`, `CorrectProductDetails`, `ManualCertificationReview`, `ProducerRestockForm`, `InvestigateInventoryError`), `docs/lesp-verification.md`, repository ownership & PR merges | **20%** | *[Sign / Confirm]* | *[YYYY-MM-DD]* |
+| **Taha Helilou** | `24061304` | Developer / Product Owner / Developer | Case Study producer capability & geographic/distributed analysis (`docs/case-study-analysis.md`), `models/certification-verification.bpmn` Call Activity child process & SR alignment, `models/Product availability.dmn` decision table, Sprint 2 Product Owner & shared Camunda deployment | **20%** | *[Sign / Confirm]* | *[YYYY-MM-DD]* |
 | **TOTAL** | | | | **100%** | | |
 
 ---
