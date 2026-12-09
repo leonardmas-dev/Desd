@@ -1,12 +1,12 @@
 {
   "executionPlatform": "Camunda Cloud",
-  "executionPlatformVersion": "8.10.0",
+  "executionPlatformVersion": "8.9.0",
   "exporter": {
     "name": "Camunda Web Modeler",
     "version": "1921008"
   },
   "schemaVersion": 19,
-  "id": "ProduerRestockForm",
+  "id": "ProducerRestockForm",
   "components": [
     {
       "text": "# Product Restock Form\nItems with * are Required",
@@ -16,6 +16,18 @@
         "columns": null
       },
       "id": "Field_0sc8w2h"
+    },
+    {
+      "text": "**Validation Feedback:** {{validationMessage}}",
+      "type": "text",
+      "conditional": {
+        "hide": "=validationMessage = null or validationMessage = \"\""
+      },
+      "layout": {
+        "row": "Row_validationFeedback",
+        "columns": null
+      },
+      "id": "Field_ValidationFeedback"
     },
     {
       "label": "Product ID",
@@ -31,7 +43,7 @@
       }
     },
     {
-      "label": "Quantity",
+      "label": "Restock Quantity",
       "type": "number",
       "layout": {
         "row": "Row_1qn9rbq",
@@ -41,7 +53,7 @@
       "key": "restockAmount",
       "validate": {
         "required": true,
-        "min": "0"
+        "min": 1
       }
     },
     {

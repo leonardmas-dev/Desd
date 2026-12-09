@@ -1,6 +1,6 @@
 {
   "executionPlatform": "Camunda Cloud",
-  "executionPlatformVersion": "8.10.0",
+  "executionPlatformVersion": "8.9.0",
   "exporter": {
     "name": "Camunda Web Modeler",
     "version": "1921008"
@@ -9,7 +9,7 @@
   "id": "InvestigateInventoryError",
   "components": [
     {
-      "text": "# An Inventory Error Occured",
+      "text": "# An Inventory Error Occurred",
       "type": "text",
       "layout": {
         "row": "Row_03am2mw",
@@ -29,7 +29,7 @@
       "disabled": true
     },
     {
-      "label": "Resolved? ",
+      "label": "Resolution Status",
       "values": [
         {
           "label": "Resolved",

@@ -272,8 +272,12 @@ class ModelContractTests(unittest.TestCase):
     def test_forms_and_bpmn_share_identifiers(self):
         ns = {"b": "http://www.omg.org/spec/BPMN/20100524/MODEL",
               "z": "http://camunda.org/schema/zeebe/1.0"}
-        root = ET.parse(ROOT / "models/validation.bpmn").getroot()
-        refs = {e.get("formId") for e in root.findall(".//z:formDefinition", ns)}
+        validation_root = ET.parse(ROOT / "models/validation.bpmn").getroot()
+        inventory_root = ET.parse(ROOT / "models/inventory.bpmn").getroot()
+        refs = (
+            {e.get("formId") for e in validation_root.findall(".//z:formDefinition", ns)}
+            | {e.get("formId") for e in inventory_root.findall(".//z:formDefinition", ns)}
+        )
         forms = {json.loads(p.read_text())["id"] for p in (ROOT / "camunda/forms").glob("*.form")}
         self.assertEqual(refs, forms)
         for name in ("SubmitProductDetails", "CorrectProductDetails"):
@@ -284,6 +288,62 @@ class ModelContractTests(unittest.TestCase):
         review = json.loads((ROOT / "camunda/forms/ManualCertificationReview.form").read_text())
         approved = next(e for e in review["components"] if e.get("key") == "reviewApproved")
         self.assertEqual(approved["type"], "checkbox")
+
+    def test_inventory_model_and_dmn_contracts(self):
+        ns = {"b": "http://www.omg.org/spec/BPMN/20100524/MODEL",
+              "z": "http://camunda.org/schema/zeebe/1.0"}
+        inv = ET.parse(ROOT / "models/inventory.bpmn").getroot()
+        # DMN Business Rule Task must map stockQuantity -> quantity and inSeason
+        brt = inv.find(".//b:businessRuleTask[@id='Activity_0s14gu1']", ns)
+        self.assertIsNotNone(brt)
+        called = brt.find(".//z:calledDecision", ns)
+        self.assertEqual(called.get("decisionId"), "product_availability")
+        self.assertEqual(called.get("resultVariable"), "availability")
+        self.assertEqual(called.get("bindingType"), "deployment")
+        inputs = {e.get("target"): e.get("source") for e in brt.findall(".//z:input", ns)}
+        self.assertEqual(inputs.get("quantity"), "=stockQuantity")
+        self.assertIn("inSeason", inputs)
+        # Seasonal gateway must have explicit default flow and valid FEEL boolean
+        gw = inv.find(".//b:exclusiveGateway[@id='Gateway_SeasonalCheck']", ns)
+        self.assertEqual(gw.get("default"), "F_OutsideSeason")
+        f_out = inv.find(".//b:sequenceFlow[@id='F_OutsideSeason']", ns)
+        self.assertIsNone(f_out.find("b:conditionExpression", ns))
+        f_in = inv.find(".//b:sequenceFlow[@id='F_WithinSeason']", ns)
+        self.assertEqual(f_in.find("b:conditionExpression", ns).text.strip(), "=inSeason = true")
+        # Inventory error notification task must be present after investigation
+        notify = inv.find(".//b:sendTask[@id='Task_NotifyInventoryUpdateFailure']", ns)
+        self.assertIsNotNone(notify)
+        self.assertEqual(notify.find(".//z:taskDefinition", ns).get("type"), "notify-inventory-update-failure")
+        # Producer restock pool must be executable with send-stock-update worker
+        prod_proc = inv.find(".//b:process[@id='Process_ProducerStockUpdate']", ns)
+        self.assertEqual(prod_proc.get("isExecutable"), "true")
+        send_task = prod_proc.find(".//b:sendTask[@id='Task_SendStockUpdate']", ns)
+        self.assertEqual(send_task.find(".//z:taskDefinition", ns).get("type"), "send-stock-update")
+        # DMN output column name must be 'availability'
+        dmn_ns = {"d": "https://www.omg.org/spec/DMN/20191111/MODEL/"}
+        dmn = ET.parse(ROOT / "models/Product availability.dmn").getroot()
+        out = dmn.find(".//d:output", dmn_ns)
+        self.assertEqual(out.get("name"), "availability")
+
+    def test_publication_stores_created_at_audit_timestamp(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cat = Catalogue(Path(tmp) / "audit.sqlite3")
+            values = {**sample(), "submissionId": "audit-sub-1", "validationPassed": True, "certificationResult": "valid"}
+            cat.publish(values, today=date(2026, 11, 19))
+            with closing(sqlite3.connect(cat.filename)) as db:
+                stored = json.loads(db.execute("SELECT payload FROM products").fetchone()[0])
+            self.assertIn("createdAt", stored)
+            self.assertTrue(stored["createdAt"].endswith("+00:00"))
+
+    def test_token_provider_falls_back_to_zeebe_oauth_env(self):
+        from validation_worker import TokenProvider
+        with patch.dict("os.environ", {
+            "ZEEBE_CLIENT_ID": "test-client",
+            "ZEEBE_CLIENT_SECRET": "test-secret",
+        }, clear=True), patch("validation_worker.post_json", return_value={"access_token": "tok-123", "expires_in": 300}) as mock_post:
+            tp = TokenProvider()
+            self.assertEqual(tp.get(), "tok-123")
+            self.assertEqual(mock_post.call_args[0][0], "https://login.cloud.camunda.io/oauth/token")
 
     def test_counter_has_one_owner_and_caller_is_preserved(self):
         ns = {"b": "http://www.omg.org/spec/BPMN/20100524/MODEL",

@@ -15,7 +15,7 @@ from pyzeebe import (
 )
 from pyzeebe.errors import BusinessError, MessageAlreadyExistsError
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "camunda/service-workers"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from inventory_demo_worker import restock_details
 from inventory_store import InventoryStore, refresh_availability
 
@@ -170,6 +170,18 @@ def create_worker(channel, store) -> ZeebeWorker:
         payload = {key: variables[key] for key in ("productId", "stockQuantity", "available")}
         await send_notice(job, "brfn.inventory.stock-update-confirmed", payload)
         return {"stockUpdateConfirmed": True}
+
+    @worker.task(task_type="send-stock-update", timeout_ms=60000)
+    async def send_stock_update(job: Job, **variables) -> dict:
+        """Forward a producer's Tasklist restock submission to the Inventory process."""
+        payload = {
+            "productId": variables["productId"],
+            "restockAmount": variables.get("restockAmount", variables.get("restockQuantity")),
+            "seasonalStartDate": variables.get("seasonalStartDate"),
+            "seasonalEndDate": variables.get("seasonalEndDate"),
+        }
+        await send_notice(job, "brfn.inventory.restock-started", payload)
+        return {"stockUpdateSubmitted": True}
 
     @worker.task(task_type="notify-inventory-update-failure")
     async def notify_inventory_update_failure(job: Job, **variables) -> dict:

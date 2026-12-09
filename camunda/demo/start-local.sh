@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
-# Run the Sprint 2 rehearsal on a dedicated, loopback-only Camunda instance.
+# Run the Sprint 3 integrated demo on a dedicated, loopback-only Camunda instance.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$repo"
 runtime="${DESD_CAMUNDA_HOME:-$HOME/Desktop/DESD/.sprint2-local-runtime/camunda}"
 java_home="${DESD_JAVA_HOME:-$HOME/Desktop/DESD/.sprint2-local-runtime/java/Contents/Home}"
-out="$repo/camunda/runtime/sprint2"
+out="$repo/camunda/runtime/sprint3"
+mkdir -p "$out"
 engine="http://127.0.0.1:18080"
-python3 camunda/demo/prepare_inventory.py
+python_bin="${PYTHON_BIN:-python3}"
+if [[ -x "$repo/camunda/runtime/sprint3-venv/bin/python" ]]; then
+  python_bin="$repo/camunda/runtime/sprint3-venv/bin/python"
+fi
 
 if [[ ! -x "$runtime/camunda-zeebe-8.9.28/bin/camunda" || ! -x "$java_home/bin/java" ]]; then
   printf '%s\n' 'Camunda 8.9.28 or Java 21 is missing. Set DESD_CAMUNDA_HOME and DESD_JAVA_HOME.'
@@ -63,30 +67,32 @@ fi
 curl -sS --fail-with-body --max-time 20 \
   -F 'resources=@models/validation.bpmn' \
   -F 'resources=@models/certification-verification.bpmn' \
-  -F "resources=@$out/inventory-demo.bpmn" \
-  -F "resources=@$out/ProducerRestockForm.form" \
-  -F 'resources=@Forms 2/InvestigateInventoryError.form' \
+  -F 'resources=@models/inventory.bpmn' \
+  -F 'resources=@models/Product availability.dmn' \
+  -F 'resources=@camunda/forms/ProducerRestockForm.form' \
+  -F 'resources=@camunda/forms/InvestigateInventoryError.form' \
   -F 'resources=@camunda/forms/SubmitProductDetails.form' \
   -F 'resources=@camunda/forms/CorrectProductDetails.form' \
   -F 'resources=@camunda/forms/ManualCertificationReview.form' \
   "$engine/v2/deployments" >"$out/deployment.json" || { cat "$out/deployment.json"; exit 1; }
 
 # The local demo must never inherit a hosted tenant or credentials.
-unset CAMUNDA_TENANT_ID CAMUNDA_TOKEN_URL CAMUNDA_CLIENT_ID CAMUNDA_CLIENT_SECRET CAMUNDA_BEARER_TOKEN
+unset CAMUNDA_TENANT_ID CAMUNDA_TOKEN_URL CAMUNDA_CLIENT_ID CAMUNDA_CLIENT_SECRET CAMUNDA_BEARER_TOKEN ZEEBE_CLIENT_ID ZEEBE_CLIENT_SECRET ZEEBE_CLUSTER_ID
 export CAMUNDA_REST_URL="$engine"
+export ZEEBE_ADDRESS="127.0.0.1:17650"
 export CERTIFICATION_URL='http://127.0.0.1:18090/verify'
 export CATALOGUE_DB="$out/catalogue.sqlite3"
-python3 camunda/service-workers/mock_certification.py --port 18090 --allow-scenarios \
+"$python_bin" camunda/service-workers/mock_certification.py --port 18090 --allow-scenarios \
   --state-file camunda/examples/certification-registry.json >"$out/certification.log" 2>&1 &
 pids+=("$!")
-python3 camunda/service-workers/validation_worker.py worker >"$out/validation.log" 2>&1 &
+"$python_bin" camunda/service-workers/validation_zeebe_worker.py >"$out/validation.log" 2>&1 &
 pids+=("$!")
-python3 camunda/service-workers/inventory_demo_worker.py --db "$CATALOGUE_DB" >"$out/inventory.log" 2>&1 &
+"$python_bin" camunda/service-workers/inventory_worker.py >"$out/inventory.log" 2>&1 &
 pids+=("$!")
 
-python3 camunda/demo/rehearse.py --db "$CATALOGUE_DB"
+"$python_bin" camunda/tests/sprint3_e2e.py --engine "$engine" --db "$CATALOGUE_DB" --output "$out/sprint3-results.json"
 printf '\nOpen %s/operate and %s/tasklist with the local demo account.\n' "$engine" "$engine"
-printf 'Re-run the connected checks with: python3 camunda/demo/rehearse.py --db "%s"\n' "$CATALOGUE_DB"
+printf 'Re-run the connected checks with: %s camunda/tests/sprint3_e2e.py --engine "%s" --db "%s" --output "%s/sprint3-results.json"\n' "$python_bin" "$engine" "$CATALOGUE_DB" "$out"
 if [[ "${1:-}" != --check-only ]]; then
   printf '%s\n' 'Keep this window open during the demo. Press Control+C to stop it.'
   wait
