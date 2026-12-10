@@ -104,13 +104,13 @@ class InventoryStore:
             # Log to stock_movements (verify these 3 ENUM labels match database/schema.sql)
             delta = int(product["stockQuantity"]) - old_stock
             if job_type == "initialise-inventory":
-                movement_type = "INITIALISE"
+                movement_type = "INITIAL_LISTING"
                 qty_change = int(product["stockQuantity"])
             elif delta < 0:
-                movement_type = "DEDUCT"
+                movement_type = "CUSTOMER_ORDER"
                 qty_change = delta
             elif delta > 0:
-                movement_type = "RESTOCK"
+                movement_type = "PRODUCER_RESTOCK"
                 qty_change = delta
             else:
                 movement_type = None
