@@ -113,7 +113,7 @@ Ahmed's result gateway, correction loop, interrupting error/timer boundaries, re
 - `models/validation.bpmn`: `Task_VerifyCertification` is a call activity with `zeebe:calledElement processId="Process_ExternalCertification"`, `latest` binding and an explicit `certificationResult` output mapping. Each attempt first resets its local result to null, preventing a previous valid result from being reused when a later worker returns no result. Both interrupting boundaries remain on this call activity. Decision-route geometry and message labels were clarified; producer activities and sequence-flow semantics remain unchanged.
 - `models/certification-verification.bpmn`: Taha's `Process_ExternalCertification`, start/check/end IDs and external-service participant are carried into a separate editable resource. The process is executable and has a none start event. `Task_ExternalCertificationCheck` has job type `verify-organic-cert`. Completion returns the result through the call activity, so the former separate send-result task is not needed. The external service has no processRef and remains a black box.
 - Both processes use the same string result contract: `valid`, `invalid`, `unavailable`. The explicit unavailability error code is `SERVICE_UNAVAILABLE`. A technical failed job continues to use Zeebe retries/incidents; it is not automatically treated as a thrown BPMN error.
-- SVG and PNG exports exist for both resources under `bpmn/`. The combined SR remains consistent with checking claimed certification and publishing only after required checks.
+- SVG and PNG exports for the BPMN resources are grouped under `diagrams/bpmn/`. The combined SR remains consistent with checking claimed certification and publishing only after required checks.
 
 ### Current verification
 
@@ -163,7 +163,7 @@ The integration keeps the merged call activity and the existing form field names
 
 ### Files and ownership
 
-- `camunda/forms/SubmitProductDetails.form` and `CorrectProductDetails.form` are copies of Leonard's captured shared forms, with a required product description, optional relevant harvest/best-before date inputs and the existing positive initial-quantity rule aligned locally. Existing keys and category values are preserved. `ManualCertificationReview.form` is the captured review form, including its Boolean checkbox. The new local copies need the form owner's review before replacing shared versions.
+- `forms/integrated/SubmitProductDetails.form` and `CorrectProductDetails.form` are copies of Leonard's captured shared forms, with a required product description, optional relevant harvest/best-before date inputs and the existing positive initial-quantity rule aligned locally. Existing keys and category values are preserved. `ManualCertificationReview.form` is the captured review form, including its Boolean checkbox. The new local copies need the form owner's review before replacing shared versions.
 - `models/validation.bpmn` links those three IDs and maps `validationMessage` so the correction form can display the feedback. Producer remains non-executable and descriptive; the Marketplace review task is executable. A form reference does not make the Producer pool run in Tasklist.
 - `camunda/service-workers/validation_worker.py` supplies the five existing job types and external-producer submit/correct message commands, using the job-worker approach taught in Week 8. It is a new proposed integration implementation in the area of Card 33, whose team owner remains Thierno. His shared scripts have not been overwritten. The worker validates canonical form keys, calls the simulated HTTP verifier, persists a demonstration catalogue and emits correlated workflow messages. It never defaults an unknown certificate to valid or increments the BPMN failure counter.
 - `camunda/service-workers/mock_certification.py` supplies the case-permitted simulated verification service, including controlled invalid, unavailable, error and delayed outcomes. Its local registry can recover without changing process variables. This is not an official certifier API.
@@ -189,7 +189,7 @@ No new shared deployment, live worker run, Tasklist assignment check or full Car
 
 Thierno's `7952a4f` on `sprint-2-validation-service-tasks` was compared with the corrected caller. All sequence-flow endpoints and conditions match; the snapshot uses immediate scripts for validation, certification and publication instead of the retained worker/call-activity design. Its validator uses the older field aliases, missing simulation input defaults to `valid`, and its verifier increments the counter in addition to the retry timer. The corrected model retains one counter owner and never treats absent verification input as success.
 
-No source on Thierno's branch or on `main` was changed. An unfinished local merge of that older snapshot was cancelled when newer team commits arrived, so that the current team work can be reviewed before any further integration. `models/validation.bpmn` remains the Validation source of truth; the older duplicate at `bpmn/validation.bpmn` and space-suffixed PNG were not introduced into this branch.
+No source on Thierno's branch or on `main` was changed. An unfinished local merge of that older snapshot was cancelled when newer team commits arrived, so that the current team work can be reviewed before any further integration. `models/validation.bpmn` remains the Validation source of truth; the older duplicate is retained as `archive/bpmn/validation-legacy.bpmn` with its rendering under `diagrams/bpmn/`.
 
 ### Deployment and engine evidence
 
@@ -214,7 +214,7 @@ These results do **not** establish a connected Python-worker run or full Card 36
 
 ### Preserving the newer team work
 
-On 18 November, `main` advanced to **1ad55f8**. Yaseen's Inventory work was merged through PR 3, and Leonard added five original form exports under `Forms 2/`. The Inventory receiver now defines `brfn.inventory.product-listed`, `Start_ProductListed` and worker type `brfn.inventory.initialise`. Its input mappings expect `availableStart` / `availableEnd` and map them to seasonal dates.
+On 18 November, `main` advanced to **1ad55f8**. Yaseen's Inventory work was merged through PR 3, and Leonard added five original form exports, now grouped under `forms/original-team/`. The Inventory receiver now defines `brfn.inventory.product-listed`, `Start_ProductListed` and worker type `brfn.inventory.initialise`. Its input mappings expect `availableStart` / `availableEnd` and map them to seasonal dates.
 
 Leonard's new submission/correction forms supply `seasonalStartDate` / `seasonalEndDate` and do not yet include a description field. The Validation worker now accepts either date pair and preserves both representations in its demonstration catalogue. If both are supplied with different values, validation requests correction. A missing mandatory description still requests correction; date compatibility does not waive Case 1 requirements. The original team forms and Inventory model are unchanged by this patch.
 
@@ -229,7 +229,7 @@ The shared project was inspected after access resumed. Validation had newer edit
 
 The current validation script uses the new seasonal date keys, but does not check the mandatory description or validate the organic-claim Boolean. The publication script sets `published = true`; it does not demonstrate the persistent catalogue implementation supplied by the local worker. The retained certification call activity is still present. These differences need a coordinated source decision before another shared deployment, so that active team testing is preserved. The creator shown in the project listing does not establish who made the latest edit.
 
-This branch now includes `main` at `1ad55f8`. `models/inventory.bpmn` and every file under `Forms 2/` were compared against that revision and are byte-for-byte unchanged. No Inventory model or original team form was edited, and no shared Camunda resource was overwritten during the 18 November audit.
+This branch now includes `main` at `1ad55f8`. `models/inventory.bpmn` and every original team form under `forms/original-team/` were compared against that revision and are byte-for-byte unchanged. No Inventory model or original team form was edited, and no shared Camunda resource was overwritten during the 18 November audit.
 
 ### Trello status recorded on 18 November
 

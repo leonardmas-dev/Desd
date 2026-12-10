@@ -1,149 +1,149 @@
-# UFCFTR-30-3 — Distributed & Enterprise Software Development
-### Task 1: Socio-Technical Modelling, BPMN & Process Automation
+# Bristol Regional Food Network
 
-> **University:** UWE Bristol  
-> **Module:** UFCFTR-30-3 Distributed & Enterprise Software Development (2026–27)  
-> **Case Study:** Bristol Regional Food Network — Digital Marketplace  
-> **Selected Use Case:** **Use Case 1 — Producer Product Listing and Inventory Management**  
-> **Submission Deadline:** **10th December 2026, before 14:00 UK** (via GitHub repository — no 48-hour late window)  
-> **Project Management Board (Trello):** [DESD — Bristol Regional Food Network](https://trello.com/b/2z8zw6nL/desd-bristol-regional-food-network)
+**UFCFTR-30-3 Distributed & Enterprise Software Development · Task 1**
+**Use Case 1: Producer Product Listing and Inventory Management**
 
-**Quick Navigation:** [Sprint 3 Setup & Run Guide](camunda/README.md#sprint-3-integrated-deployment) · [Sprint 3 Test Evidence](camunda/tests/evidence/sprint3/README.md) · [End-to-End Traceability](docs/traceability-matrix.md) · [LESP Evaluation](docs/lesp-evaluation.md) · [LESP Verification](docs/lesp-verification.md) · [Task 2 Integration Contract](docs/task-2-integration.md) · [Contribution Matrix](docs/contribution-matrix.md)
+This repository contains the analysis, process models, prototype workers, tests,
+database design, and demonstration evidence for a Bristol Regional Food Network
+(BRFN) digital marketplace. The prototype follows a product listing from producer
+submission through validation and optional organic certification, then hands a
+published listing to inventory and seasonal-availability processes.
 
----
+## Start here
 
-## Team Members & Sprint Roles
+| I want to... | Go to... |
+| --- | --- |
+| Understand the scope and design | [Case study analysis](docs/case-study-analysis.md) · [Functionality justification](docs/functionalities-justification.md) |
+| Review the business and operational processes | [Strategic BPMN](models/strategic-enterprise.bpmn) · [Validation BPMN](models/validation.bpmn) · [Certification process](models/certification-verification.bpmn) · [Inventory BPMN](models/inventory.bpmn) |
+| See the current runtime setup | [Camunda setup and run guide](camunda/README.md) |
+| Run the automated checks | [Test suite](camunda/tests/) |
+| Set up the MySQL database design | [Database setup](database/README.md) · [Schema and seed data](database/schema.sql) · [ERD](database/erd.png) |
+| Review test evidence and traceability | [Sprint 3 evidence](camunda/tests/evidence/sprint3/README.md) · [Traceability matrix](docs/traceability-matrix.md) |
+| Review assessment contributions | [Contribution matrix](docs/contribution-matrix.md) |
 
-| Name | Sprint 1 (Strategic & Setup) | Sprint 2 (Operational & Initial Automation) | Sprint 3 (Integration & Demo) |
-| :--- | :--- | :--- | :--- |
-| **Ahmed** | **Scrum Master** | Developer | Developer |
-| **Yaseen** | **Product Owner** | Developer | **Scrum Master** |
-| **Taha** | Developer | **Product Owner** | Developer |
-| **Leonard** | Developer | **Scrum Master** | Developer |
-| **Thierno** | Developer | Developer | **Product Owner** |
+## Scope and implementation
 
----
+The prototype focuses on Use Case 1, not the complete marketplace. It covers:
 
-## Project Overview: Bristol Regional Food Network
+- Product submissions, server-side data validation, and a producer correction path.
+- Optional organic-claim checks through a local certification-service simulator.
+- Publication only after the applicable checks pass.
+- Inventory initialisation, stock updates, zero-stock handling, restocking, and
+  seasonal availability decisions.
+- Staff review and error paths, with tests and demonstration evidence.
 
-The **Bristol Regional Food Network (BRFN)** is a digital marketplace connecting 40 local small-to-medium food producers (within a 20-mile radius of Bristol) with local consumers, community catering groups, and independent restaurants.
+Camunda 8 / Zeebe runs the BPMN processes and Python workers. The integrated worker
+demo persists its catalogue in a local SQLite database. The MySQL 8.0 schema and
+ERD in `database/` are a separate database-design deliverable; the current workers
+do not connect to that MySQL schema. The certification endpoint is simulated, and
+there is no production producer-facing web application, checkout, or payment flow.
+See the [case review](docs/sprint-3-case1-review.md) for implementation boundaries
+and evidence.
 
-Our team is responsible for end-to-end socio-technical analysis, strategic & operational BPMN/DMN modelling, and Camunda 8 process automation for **Use Case 1: Producer Product Listing and Inventory Management**.
+## Architecture
 
-### The Two Agreed Major Functionalities
+```mermaid
+flowchart LR
+    Producer["Producer submission"]
+    Engine["Camunda 8 / Zeebe"]
+    Validation["Validation BPMN"]
+    Certification["Certification BPMN"]
+    ValidationWorker["Validation worker"]
+    Registry["Local certification simulator"]
+    Inventory["Inventory BPMN"]
+    Decision["Availability DMN"]
+    InventoryWorker["Inventory worker"]
+    SQLite[("Local SQLite catalogue")]
 
-1. **Functionality A (Operational BPMN #1): Product Submission, Validation & External Organic Certification** (`models/validation.bpmn` + `models/certification-verification.bpmn`)
-   - Producer submits listing details via Camunda Form (`SubmitProductDetails.form`) including product description, pricing, initial stock, seasonal availability dates, harvest/best-before dates, farm origin, allergen details, hygiene confirmation, and optional organic claim.
-   - Server-side validation worker checks mandatory fields and date rules independently of UI constraints, routing invalid submissions into a producer correction loop (`CorrectProductDetails.form`) with a 24-hour correction deadline (`Catch_CorrectionExpired`).
-   - Claimed organic listings invoke `Process_ExternalCertification` via a Call Activity (`Task_VerifyCertification`) querying our simulated HTTP certification registry (`mock_certification.py`).
-   - Robust exception handling: HTTP 503 (`unavailable`), BPMN error (`SERVICE_UNAVAILABLE`), and boundary timer (`Boundary_CertificationTimeout`) trigger bounded exponential-backoff retries (max 3 attempts) before escalating to human review (`ManualCertificationReview.form`). No claimed organic product publishes without a `valid` check.
-   - Publication persists the listing atomically to the shared SQLite catalogue and publishes `brfn.inventory.product-listed` to start Inventory.
-
-2. **Functionality B (Operational BPMN #2): Dynamic Inventory Tracking & Seasonal Lifecycle Management** (`models/inventory.bpmn` + `models/Product availability.dmn`)
-   - Listing publication triggers `Start_ProductListed`, evaluates initial stock and seasonal window via the `product_availability` DMN decision table, and initialises the inventory record.
-   - Confirmed customer orders (`brfn.inventory.customer-order`) atomically deduct stock (`deduct-inventory`). When stock reaches `<= 0`, the product is automatically marked unavailable (`UNAVAILABLE_OUT_OF_STOCK`) and the producer receives `brfn.inventory.zero-stock-notice`.
-   - Producers replenish stock via `Process_ProducerStockUpdate` (`ProducerRestockForm.form` → `send-stock-update`), validated by `check-restock-details`, updated transactionally, and republished only if within the seasonal availability window (`Gateway_SeasonalCheck`).
-   - Persistence/stock errors trigger BPMN error boundaries (`INVENTORY_DEDUCTION_FAILED` / `INVENTORY_UPDATE_FAILED`), rolling back the transaction, opening `InvestigateInventoryError.form` for Marketplace Admin, and notifying the producer (`brfn.inventory.update-failed`).
-
----
-
-## Task 1 Assessed Deliverables
-
-*Per the assessment brief, there is **no written report**. Assessment is based on the **auditable GitHub repository evidence**, **weekly stand-ups (20%)**, and **live in-class sprint demonstrations + Q&A (80% group mark scaled by the Signed Contribution Matrix)**.*
-
-| # | Deliverable | Status | Location in Repo |
-|---:|---|---|---|
-| 1 | **i\* Socio-Technical Models (SD & SR)** | Complete | [`diagrams/IStar-SD-Image.png`](diagrams/IStar-SD-Image.png), [`diagrams/istar-sr-marketplace.png`](diagrams/istar-sr-marketplace.png), [`docs/i-star-actors+dependencies-SD`](docs/i-star-actors+dependencies-SD) |
-| 2 | **Strategic-Level Enterprise BPMN** | Complete | [`bpmn/strategic-enterprise.bpmn`](bpmn/strategic-enterprise.bpmn), [`bpmn/strategic-enterprise.png`](bpmn/strategic-enterprise.png) |
-| 3 | **Selection & Justification of 2 Major Functionalities** | Complete | [`docs/functionalities-justification.md`](docs/functionalities-justification.md), [`docs/stakeholder-matrix.md`](docs/stakeholder-matrix.md), [`docs/case-study-analysis.md`](docs/case-study-analysis.md) |
-| 4 | **End-to-End Operational BPMN & DMN Models** | Complete | [`models/validation.bpmn`](models/validation.bpmn), [`models/certification-verification.bpmn`](models/certification-verification.bpmn), [`models/inventory.bpmn`](models/inventory.bpmn), [`models/Product availability.dmn`](models/Product%20availability.dmn) |
-| 5 | **Camunda 8 Process Automation (Forms, Workers, Tests & Evidence)** | Complete | [`camunda/forms/`](camunda/forms/), [`camunda/service-workers/`](camunda/service-workers/), [`camunda/tests/`](camunda/tests/), [`camunda/README.md`](camunda/README.md) |
-| 6 | **LESP Evaluation & Verification** | Complete | [`docs/lesp-evaluation.md`](docs/lesp-evaluation.md), [`docs/lesp-verification.md`](docs/lesp-verification.md) |
-| 7 | **Model Consistency & Task 2 Integration Contract** | Complete | [`docs/traceability-matrix.md`](docs/traceability-matrix.md), [`docs/task-2-integration.md`](docs/task-2-integration.md), [`docs/sprint-3-case1-review.md`](docs/sprint-3-case1-review.md) |
-| 8 | **Signed Contribution Matrix** | Ready for Final Signatures | [`docs/contribution-matrix.md`](docs/contribution-matrix.md) |
-
----
-
-## Sprint Schedule & Assessment Milestones
-
-| Sprint / Milestone | Focus | Weighting | Schedule (Module Schedule 2026–27) |
-| :--- | :--- | :---: | :--- |
-| **Sprint 1 Review** | Strategic Process Analysis, Enterprise BPMN & Setup | 20% | w/c 26 October 2026 (Week 11) |
-| **Sprint 2 Review** | i\* SD/SR Models, 2 Operational BPMNs, Initial Camunda Automation | 30% | w/c 16 November 2026 (Week 14) |
-| **Sprint 3 Final Demo & Q&A** | Full End-to-End Camunda Automation, Forms, Workers, LESP & Live Demo | 50% | w/c 7 Dec 2026 (Week 17) / Exam Week 22 |
-| **Final Repo Submission** | Code freeze and auditable repository submission | — | **10 December 2026, before 14:00 (UK)** |
-
----
-
-## Repository Structure
-
-```text
-/
-├── README.md                                  # Project overview, deliverables, roles & links
-├── .gitignore                                 # Ignores credentials, venvs, local runtime DBs & OS files
-├── /models                                    # Canonical executable Sprint 3 BPMN 2.0 & DMN models
-│   ├── validation.bpmn                        # Operational BPMN #1 (Producer + Marketplace Validation)
-│   ├── certification-verification.bpmn        # Reusable Call Activity child process (Organic Check)
-│   ├── inventory.bpmn                         # Operational BPMN #2 (Inventory + Producer Restock)
-│   └── Product availability.dmn               # DMN decision table (product_availability)
-├── /camunda                                   # Executable Camunda 8 forms, workers, demo & test suites
-│   ├── README.md                              # Step-by-step deployment & run guide (Local & SaaS)
-│   ├── requirements.txt                       # Python dependencies (pyzeebe==4.7.0)
-│   ├── /forms                                 # All 5 canonical Camunda Forms
-│   │   ├── SubmitProductDetails.form
-│   │   ├── CorrectProductDetails.form
-│   │   ├── ManualCertificationReview.form
-│   │   ├── ProducerRestockForm.form
-│   │   └── InvestigateInventoryError.form
-│   ├── /service-workers                       # Python job workers & simulated external verifier
-│   │   ├── validation_worker.py               # Validation, publication & REST client logic
-│   │   ├── validation_zeebe_worker.py         # PyZeebe worker for Validation & Certification jobs
-│   │   ├── inventory_worker.py                # PyZeebe worker for Inventory & Restock jobs
-│   │   ├── inventory_store.py                 # Transactional SQLite stock store & idempotency
-│   │   └── mock_certification.py              # Local simulated HTTP organic certification registry
-│   ├── /examples                              # Synthetic test payloads & mock registry fixture
-│   ├── /demo                                  # Local Camunda 8.9 launcher & rehearsal scripts
-│   └── /tests                                 # Unit/contract tests, E2E harness & Sprint 3 Operate/Tasklist evidence
-├── /diagrams                                  # i* Socio-Technical Models (SD & SR sources + PNG/SVG)
-│   ├── IStar-SD-Image.png / .svg / Istar_SD_Code.txt
-│   └── istar-sr-marketplace.png / .svg / .json
-├── /bpmn                                      # Strategic Enterprise BPMN & descriptive visual exports
-│   ├── strategic-enterprise.bpmn / .png
-│   ├── certification-verification.png / .svg
-│   └── BPMN Low Detail USE CASE 1.png
-└── /docs                                      # Analysis, LESP, Traceability, Task 2 Contract & Evidence
-    ├── functionalities-justification.md
-    ├── stakeholder-matrix.md
-    ├── case-study-analysis.md
-    ├── i-star-actors+dependencies-SD
-    ├── traceability-matrix.md
-    ├── validation-feel-tests.md
-    ├── sprint-3-case1-review.md
-    ├── task-2-integration.md
-    ├── lesp-evaluation.md
-    ├── lesp-verification.md
-    ├── contribution-matrix.md
-    └── /evidence                              # Historical Sprint 2 & Validation Operate screenshots
+    Producer --> Engine
+    Engine --> Validation
+    Validation --> Certification
+    Engine --> ValidationWorker
+    ValidationWorker --> Registry
+    Validation -->|"published listing"| Inventory
+    Inventory --> Decision
+    Engine --> InventoryWorker
+    InventoryWorker --> SQLite
 ```
 
----
+The MySQL design is documented separately in [Database setup](database/README.md)
+and [schema.sql](database/schema.sql).
 
-## Tools & Technologies
+## Repository guide
 
-| Tool | Purpose |
-| :--- | :--- |
-| **Camunda 8 Web Modeler & Zeebe 8.9** | BPMN 2.0 / DMN 1.3 modelling, Camunda Forms, Operate & Tasklist execution |
-| **Python 3 + `pyzeebe` + SQLite** | Job workers, transactional demo catalogue (`BEGIN IMMEDIATE`), and simulated HTTP certification registry |
-| **piStar / Classic i\* Notation** | Socio-technical Strategic Dependency (SD) and Strategic Rationale (SR) diagrams |
-| **Git / GitHub & Trello** | Branch/PR version control, sprint backlog tracking, and auditable contribution history |
+| Path | Contents |
+| --- | --- |
+| [`models/`](models/) | Current strategic and operational BPMN source models. |
+| [`dmn/`](dmn/) | Active product-availability decision model. |
+| [`forms/integrated/`](forms/integrated/) | Current forms used by the integrated processes. |
+| [`forms/original-team/`](forms/original-team/) | Original team form exports, retained for reference and specific demo paths. |
+| [`camunda/service-workers/`](camunda/service-workers/) | Validation and inventory workers, local catalogue support, and certification simulator. |
+| [`camunda/tests/`](camunda/tests/) | Automated tests, connected end-to-end runner, and Sprint 3 evidence. |
+| [`camunda/demo/`](camunda/demo/) | Local Camunda demonstration scripts. |
+| [`camunda/examples/`](camunda/examples/) | Synthetic submission and certification fixtures. |
+| [`diagrams/`](diagrams/) | BPMN and i* rendered diagrams and source material. |
+| [`database/`](database/) | MySQL 8.0 schema, seed data, ERD, and setup instructions. |
+| [`docs/`](docs/) | Analysis, design rationale, LESP, traceability, sprint reviews, and evidence. |
+| [`archive/`](archive/) | Superseded BPMN and DMN assets retained for historical reference. |
 
----
+For diagrams, edit the BPMN, DMN, or other source model first; rendered images are
+exports and may need to be regenerated after model changes.
 
-## Quick Verification Commands
+## Run the automated tests
+
+The unit and contract tests use local fixtures, temporary SQLite databases, and
+loopback HTTP. They do not require a live Camunda cluster or MySQL server.
+
+Requirements: Python 3.13 and the packages in [`camunda/requirements.txt`](camunda/requirements.txt).
+
+**Windows PowerShell**
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r camunda/requirements.txt
+python -m unittest discover -s camunda/tests -v
+```
+
+**macOS / Linux**
 
 ```sh
-# 1. Run all unit & BPMN/DMN/Form XML contract tests
-python3 -m unittest discover -s camunda/tests -v
-
-# 2. See camunda/README.md for full Local Camunda Run or Camunda 8 SaaS deployment and E2E checks
+python3.13 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r camunda/requirements.txt
+python -m unittest discover -s camunda/tests -v
 ```
+
+## Optional: run the Camunda demonstration
+
+For an integrated engine run, use Camunda Run **8.9.28** and Java **21**. The
+[Camunda guide](camunda/README.md#sprint-3-integrated-deployment) documents engine
+configuration, resource deployment, workers, Tasklist/Operate, and connected checks.
+Use synthetic data and keep credentials out of the repository. The local demo
+launcher is documented for a Unix-like shell.
+
+## Optional: set up the MySQL database
+
+1. Install or connect to MySQL 8.0 and open `database/schema.sql` in MySQL Workbench.
+2. Execute the script to create `brfn_db`, its eight tables, and demo seed data.
+3. Copy `.env.example` to `.env` and set your local `DB_PASSWORD`.
+4. Open [`database/erd.png`](database/erd.png) or `database/brfn_erd.mwb` to inspect
+   the ERD.
+
+The `.env` file is gitignored. Never put a real password in `.env.example` or commit
+`.env`. See the [database setup guide](database/README.md) for details.
+
+## Project documentation
+
+- [Case study analysis](docs/case-study-analysis.md)
+- [Functionality selection and justification](docs/functionalities-justification.md)
+- [Stakeholder matrix](docs/stakeholder-matrix.md)
+- [LESP evaluation](docs/lesp-evaluation.md) · [LESP verification](docs/lesp-verification.md)
+- [Task 1–Task 2 integration contract](docs/task-2-integration.md)
+- [Validation and FEEL test notes](docs/validation-feel-tests.md)
+- [Sprint 2 evidence](docs/evidence/sprint2/README.md)
+- [Trello project board](https://trello.com/b/2z8zw6nL/desd-bristol-regional-food-network)
+
+The [contribution matrix](docs/contribution-matrix.md) still requires each team
+member to verify and personally sign or confirm their own entry and date before
+submission.

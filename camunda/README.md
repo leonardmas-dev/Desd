@@ -1,7 +1,7 @@
 # Validation integration and demonstration
 
-This folder supplies the validation forms, job workers, simulated certification
-service and local demonstration catalogue.
+This folder contains the Camunda workers, demo scripts and test suite. Form
+definitions are grouped in the repository-level `forms/` directory.
 
 ## Sprint 3 integrated deployment
 
@@ -27,16 +27,17 @@ curl --fail-with-body "$CAMUNDA_REST_URL/v2/deployments" \
   -F 'resources=@models/validation.bpmn' \
   -F 'resources=@models/certification-verification.bpmn' \
   -F 'resources=@models/inventory.bpmn' \
-  -F 'resources=@models/Product availability.dmn' \
-  -F 'resources=@camunda/forms/SubmitProductDetails.form' \
-  -F 'resources=@camunda/forms/CorrectProductDetails.form' \
-  -F 'resources=@camunda/forms/ManualCertificationReview.form' \
-  -F 'resources=@camunda/forms/InvestigateInventoryError.form' \
-  -F 'resources=@camunda/forms/ProducerRestockForm.form'
+  -F 'resources=@dmn/product_availability.dmn' \
+  -F 'resources=@forms/integrated/SubmitProductDetails.form' \
+  -F 'resources=@forms/integrated/CorrectProductDetails.form' \
+  -F 'resources=@forms/integrated/ManualCertificationReview.form' \
+  -F 'resources=@forms/integrated/InvestigateInventoryError.form' \
+  -F 'resources=@forms/integrated/ProducerRestockForm.form'
 ```
 
-Deploy all five canonical forms and the DMN (`models/Product availability.dmn`) with the
-BPMN resources in the same deployment so `bindingType="deployment"` references resolve.
+Deploy all five integrated forms and the active DMN with the BPMN resources in the
+same deployment so deployment bindings resolve. Original form exports are retained
+under `forms/original-team/`; superseded BPMN/DMN sources are under `archive/`.
 Use a separate catalogue for each fresh test engine.
 
 Run these three commands in separate terminals with the same environment and
@@ -98,7 +99,7 @@ The Validation worker sends `brfn.inventory.product-listed` after publication.
 Inventory maps the two availability dates and initialises the same product.
 The launcher generates a local Inventory copy from the reviewed source, wiring the
 stock update to the demo worker and correcting the copied restock form's ID.
-`models/inventory.bpmn` and `Forms 2/` retain the team's original files. See the
+`models/inventory.bpmn` and `forms/original-team/` retain the team's original files. See the
 [connected evidence](../docs/evidence/sprint2/connected-rehearsal.json) for the tested
 publication, initialisation, zero stock, seasonal restock and exception outcomes.
 The local results support the shared rollout, which needs a shared worker and
@@ -108,7 +109,7 @@ catalogue configuration and its own engine verification.
 
 - `models/validation.bpmn`: executable Marketplace process; descriptive external Producer pool.
 - `models/certification-verification.bpmn`: executable certification adapter called by validation.
-- `camunda/forms/*.form`: submission, correction and executable manual-review forms.
+- `forms/integrated/*.form`: submission, correction and executable manual-review forms.
 - `camunda/service-workers/validation_worker.py`: all five job types defined in the models.
 - `camunda/service-workers/mock_certification.py`: simulated external HTTP verifier.
 
@@ -120,7 +121,7 @@ The team's later forms on `main` use `seasonalStartDate` / `seasonalEndDate`.
 The Validation worker also accepts these names and normalises them to
 `availableStart` / `availableEnd` for the existing publication contract. If both
 pairs are supplied, they must agree; conflicting dates request correction.
-The original team forms under `Forms 2/` are not modified by this compatibility
+The original team forms under `forms/original-team/` are not modified by this compatibility
 change. They still need a description input to meet Case 1's mandatory data
 contract; the integrated form copies in this folder already include it.
 

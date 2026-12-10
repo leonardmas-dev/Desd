@@ -1,6 +1,6 @@
 # Sprint 3 local Camunda evidence
 
-The checks ran on **2 December 2026**, on local Camunda Run 8.9.28 with synthetic data, the Python workers, a simulated HTTP certificate registry and one shared SQLite test catalogue. Deployment `2251799813687781` produced version 2 of the four processes. [The machine-readable run](engine-results.json) contains eleven connected checks. The existing regression suite passed all 38 tests. See the [run instructions](../../../README.md#sprint-3-integrated-deployment).
+The checks ran on **2 December 2026**, on local Camunda Run 8.9.28 with synthetic data, the Python workers, a simulated HTTP certificate registry and one shared SQLite test catalogue. Deployment `2251799813687781` produced version 2 of the four processes. [The machine-readable run](engine-results.json) contains eleven connected checks. The existing regression suite passed all 38 tests. See the [run instructions](../../../../camunda/README.md#sprint-3-integrated-deployment).
 
 ## Card 40 Tasklist forms
 

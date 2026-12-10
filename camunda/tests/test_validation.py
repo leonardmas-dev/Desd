@@ -278,14 +278,14 @@ class ModelContractTests(unittest.TestCase):
             {e.get("formId") for e in validation_root.findall(".//z:formDefinition", ns)}
             | {e.get("formId") for e in inventory_root.findall(".//z:formDefinition", ns)}
         )
-        forms = {json.loads(p.read_text())["id"] for p in (ROOT / "camunda/forms").glob("*.form")}
+        forms = {json.loads(p.read_text())["id"] for p in (ROOT / "forms/integrated").glob("*.form")}
         self.assertEqual(refs, forms)
         for name in ("SubmitProductDetails", "CorrectProductDetails"):
-            form = json.loads((ROOT / "camunda/forms" / (name + ".form")).read_text())
+            form = json.loads((ROOT / "forms/integrated" / (name + ".form")).read_text())
             keys = {e.get("key") for e in form["components"]}
             for key in sample():
                 self.assertIn(key, keys)
-        review = json.loads((ROOT / "camunda/forms/ManualCertificationReview.form").read_text())
+        review = json.loads((ROOT / "forms/integrated/ManualCertificationReview.form").read_text())
         approved = next(e for e in review["components"] if e.get("key") == "reviewApproved")
         self.assertEqual(approved["type"], "checkbox")
 
@@ -321,7 +321,7 @@ class ModelContractTests(unittest.TestCase):
         self.assertEqual(send_task.find(".//z:taskDefinition", ns).get("type"), "send-stock-update")
         # DMN output column name must be 'availability'
         dmn_ns = {"d": "https://www.omg.org/spec/DMN/20191111/MODEL/"}
-        dmn = ET.parse(ROOT / "models/Product availability.dmn").getroot()
+        dmn = ET.parse(ROOT / "dmn/product_availability.dmn").getroot()
         out = dmn.find(".//d:output", dmn_ns)
         self.assertEqual(out.get("name"), "availability")
 

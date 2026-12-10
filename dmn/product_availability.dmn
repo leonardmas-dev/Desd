@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+             xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/"
+             xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/"
+             xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+             id="Definitions_product_availability"
+             name="Product availability"
+             namespace="https://brfn.example/dmn"
+             exporter="Camunda Web Modeler"
+             exporterVersion="8.9.0"
+             modeler:executionPlatform="Camunda Cloud"
+             modeler:executionPlatformVersion="8.9.0">
+  <decision id="product_availability" name="Product availability">
+    <decisionTable id="DecisionTable_product_availability" hitPolicy="FIRST">
+      <input id="Input_quantity" label="Quantity">
+        <inputExpression id="InputExpression_quantity" typeRef="number">
+          <text>quantity</text>
+        </inputExpression>
+      </input>
+      <input id="Input_inSeason" label="In season">
+        <inputExpression id="InputExpression_inSeason" typeRef="boolean">
+          <text>inSeason</text>
+        </inputExpression>
+      </input>
+      <output id="Output_availability" label="Availability" name="availability" typeRef="string" />
+      <rule id="Rule_zero_stock">
+        <description>Zero stock</description>
+        <inputEntry id="InputEntry_quantity_zero_stock">
+          <text>&lt;= 0</text>
+        </inputEntry>
+        <inputEntry id="InputEntry_inSeason_zero_stock">
+          <text></text>
+        </inputEntry>
+        <outputEntry id="OutputEntry_zero_stock">
+          <text>"unavailable"</text>
+        </outputEntry>
+      </rule>
+      <rule id="Rule_out_of_season">
+        <description>Out of season</description>
+        <inputEntry id="InputEntry_quantity_out_of_season">
+          <text></text>
+        </inputEntry>
+        <inputEntry id="InputEntry_inSeason_out_of_season">
+          <text>false</text>
+        </inputEntry>
+        <outputEntry id="OutputEntry_out_of_season">
+          <text>"unavailable"</text>
+        </outputEntry>
+      </rule>
+      <rule id="Rule_available">
+        <description>In stock and in season</description>
+        <inputEntry id="InputEntry_quantity_available">
+          <text>&gt; 0</text>
+        </inputEntry>
+        <inputEntry id="InputEntry_inSeason_available">
+          <text>true</text>
+        </inputEntry>
+        <outputEntry id="OutputEntry_available">
+          <text>"available"</text>
+        </outputEntry>
+      </rule>
+      <rule id="Rule_fallback">
+        <description>Missing or invalid values</description>
+        <inputEntry id="InputEntry_quantity_fallback">
+          <text></text>
+        </inputEntry>
+        <inputEntry id="InputEntry_inSeason_fallback">
+          <text></text>
+        </inputEntry>
+        <outputEntry id="OutputEntry_fallback">
+          <text>"unavailable"</text>
+        </outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="DMNDiagram_product_availability">
+      <dmndi:DMNShape id="DMNShape_product_availability" dmnElementRef="product_availability">
+        <dc:Bounds x="160" y="100" width="180" height="80" />
+      </dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

@@ -68,12 +68,12 @@ curl -sS --fail-with-body --max-time 20 \
   -F 'resources=@models/validation.bpmn' \
   -F 'resources=@models/certification-verification.bpmn' \
   -F 'resources=@models/inventory.bpmn' \
-  -F 'resources=@models/Product availability.dmn' \
-  -F 'resources=@camunda/forms/ProducerRestockForm.form' \
-  -F 'resources=@camunda/forms/InvestigateInventoryError.form' \
-  -F 'resources=@camunda/forms/SubmitProductDetails.form' \
-  -F 'resources=@camunda/forms/CorrectProductDetails.form' \
-  -F 'resources=@camunda/forms/ManualCertificationReview.form' \
+  -F 'resources=@dmn/product_availability.dmn' \
+  -F 'resources=@forms/integrated/SubmitProductDetails.form' \
+  -F 'resources=@forms/integrated/CorrectProductDetails.form' \
+  -F 'resources=@forms/integrated/ManualCertificationReview.form' \
+  -F 'resources=@forms/integrated/InvestigateInventoryError.form' \
+  -F 'resources=@forms/integrated/ProducerRestockForm.form' \
   "$engine/v2/deployments" >"$out/deployment.json" || { cat "$out/deployment.json"; exit 1; }
 
 # The local demo must never inherit a hosted tenant or credentials.
