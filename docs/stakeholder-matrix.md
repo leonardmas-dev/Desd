@@ -4,7 +4,7 @@
 > **Module:** UFCFTR-30-3 Distributed & Enterprise Software Development (2026–27)  
 > **Use Case:** **Use Case 1 — Producer Product Listing and Inventory Management**  
 > **Document Leads:** Ahmed (Scrum Master) & Yaseen (Product Owner)  
-> **Traceability:** Aligns directly with [`strategic-enterprise.bpmn`](../bpmn/strategic-enterprise.bpmn)  
+> **Traceability:** Aligns directly with [`strategic-enterprise.bpmn`](../models/strategic-enterprise.bpmn)
 
 ---
 
