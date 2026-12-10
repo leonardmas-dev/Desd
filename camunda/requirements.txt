@@ -1,1 +1,3 @@
 pyzeebe==4.7.0
+mysql-connector-python
+ python-dotenv

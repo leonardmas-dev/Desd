@@ -3,7 +3,7 @@ import logging
 import os
 from datetime import date
 from pathlib import Path
-import sqlite3
+import mysql.connector
 import sys
 from pyzeebe import (
     ZeebeWorker,
@@ -75,8 +75,8 @@ def create_worker(channel, store) -> ZeebeWorker:
 
     async def change_stock(job, product_id, change, error_code=None):
         try:
-            return await asyncio.to_thread(store.apply, job.key, product_id, change)
-        except (ValueError, sqlite3.Error) as error:
+            return await asyncio.to_thread(store.apply, job.key, product_id, change, job.type)
+        except (ValueError, mysql.connector.Error) as error:
             if error_code:
                 raise BusinessError(error_code, str(error)) from error
             raise

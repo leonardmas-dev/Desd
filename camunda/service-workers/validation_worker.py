@@ -16,6 +16,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 import uuid
+from db import get_connection
 
 LOG = logging.getLogger(__name__)
 JOB_TYPES = (
@@ -209,13 +210,10 @@ def validate_product(values):
 
 
 class Catalogue:
-    """Persistent demonstration catalogue, separate from a production marketplace."""
-    def __init__(self, filename):
-        self.filename = str(filename)
-        Path(filename).parent.mkdir(parents=True, exist_ok=True)
-        with closing(sqlite3.connect(self.filename)) as db, db:
-            db.execute("CREATE TABLE IF NOT EXISTS products "
-                       "(product_id TEXT PRIMARY KEY, submission_id TEXT, payload TEXT NOT NULL)")
+    """MySQL-backed catalogue (brfn_db.products) shared by Validation and Inventory."""
+
+    def __init__(self, filename=None):
+        self.filename = str(filename) if filename else None
 
     def publish(self, values, today=None):
         checked = validate_product(values)
@@ -223,26 +221,106 @@ class Catalogue:
             raise BusinessError("VALIDATION_REQUIRED", "Publication requires validated product data")
         if values["organicClaimed"] and values.get("certificationResult") != "valid":
             raise BusinessError("CERTIFICATION_REQUIRED", "The organic claim has not been verified")
+
         values, _ = normalise_product_dates(values)
         today = today or date.today()
-        available = (date.fromisoformat(values["availableStart"]) <= today
-                     <= date.fromisoformat(values["availableEnd"]))
-        product = {key: values.get(key) for key in PRODUCT_FIELDS}
-        product.update(published=True, available=available,
-                       organicBadge=values["organicClaimed"],
-                       catalogueStatus="ACTIVE" if available else "UNAVAILABLE_OFF_SEASON",
-                       createdAt=datetime.now(timezone.utc).isoformat())
-        with closing(sqlite3.connect(self.filename)) as db, db:
-            db.execute("BEGIN IMMEDIATE")
-            existing = db.execute("SELECT payload FROM products WHERE product_id = ? AND submission_id = ?",
-                                  (values["productId"], values["submissionId"])).fetchone()
-            if existing:
-                product = json.loads(existing[0])
-            db.execute("INSERT INTO products VALUES (?, ?, ?) ON CONFLICT(product_id) DO UPDATE SET "
-                       "submission_id=excluded.submission_id, payload=excluded.payload",
-                       (values["productId"], values["submissionId"], json.dumps(product)))
-        return {key: product[key] for key in ("published", "available", "organicBadge", "catalogueStatus")}
+        available = (
+            date.fromisoformat(values["availableStart"])
+            <= today
+            <= date.fromisoformat(values["availableEnd"])
+        )
+        catalogue_status = "ACTIVE" if available else "UNAVAILABLE_OFF_SEASON"
+        organic_badge = bool(values["organicClaimed"])
 
+        conn = get_connection()
+        try:
+            cur = conn.cursor(dictionary=True)
+
+            # Resolve category_id by name; fall back to 'Other' if the form sends a placeholder
+            cat_name = values.get("productCategory") or "Other"
+            cur.execute(
+                "SELECT category_id FROM categories WHERE category_name = %s",
+                (cat_name,),
+            )
+            cat_row = cur.fetchone()
+            if not cat_row:
+                cur.execute("SELECT category_id FROM categories WHERE category_name = 'Other'")
+                cat_row = cur.fetchone()
+            category_id = cat_row["category_id"]
+
+            # Default producer_id to seeded FARM-001 if missing from the form
+            producer_id = values.get("producerId") or "FARM-001"
+
+            cur.execute(
+                """
+                INSERT INTO products (
+                    product_id, producer_id, category_id, product_name, description,
+                    product_price, stock_quantity, available_start, available_end,
+                    harvest_date, best_before_date, product_origin, product_allergen,
+                    hygiene_confirmed, organic_claimed, organic_cert_num, organic_badge,
+                    published, inventory_initialised, available, catalogue_status
+                ) VALUES (
+                    %s, %s, %s, %s, %s,
+                    %s, %s, %s, %s,
+                    %s, %s, %s, %s,
+                    %s, %s, %s, %s,
+                    1, 0, %s, %s
+                )
+                ON DUPLICATE KEY UPDATE
+                    category_id = VALUES(category_id),
+                    product_name = VALUES(product_name),
+                    description = VALUES(description),
+                    product_price = VALUES(product_price),
+                    stock_quantity = VALUES(stock_quantity),
+                    available_start = VALUES(available_start),
+                    available_end = VALUES(available_end),
+                    harvest_date = VALUES(harvest_date),
+                    best_before_date = VALUES(best_before_date),
+                    product_origin = VALUES(product_origin),
+                    product_allergen = VALUES(product_allergen),
+                    hygiene_confirmed = VALUES(hygiene_confirmed),
+                    organic_claimed = VALUES(organic_claimed),
+                    organic_cert_num = VALUES(organic_cert_num),
+                    organic_badge = VALUES(organic_badge),
+                    published = 1,
+                    available = VALUES(available),
+                    catalogue_status = VALUES(catalogue_status)
+                """,
+                (
+                    values["productId"],
+                    producer_id,
+                    category_id,
+                    values["productName"],
+                    values["description"],
+                    float(values["productPrice"]),
+                    int(values["stockQuantity"]),
+                    values["availableStart"],
+                    values["availableEnd"],
+                    values.get("harvestDate") or None,
+                    values.get("bestBeforeDate") or None,
+                    values["productOrigin"],
+                    values.get("productAllergen") or "None",
+                    int(bool(values.get("hygieneConfirmed", True))),
+                    int(bool(values["organicClaimed"])),
+                    values.get("organicCertNum") or None,
+                    int(organic_badge),
+                    int(available),
+                    catalogue_status,
+                ),
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+        return {
+            "published": True,
+            "available": available,
+            "organicBadge": organic_badge,
+            "catalogueStatus": catalogue_status,
+        }
 
 class ValidationWorker:
     def __init__(self, client, verifier_url, catalogue, verifier_timeout=35):
